@@ -1,6 +1,9 @@
 
 name: vitalstream
 
+# Limites (cpus / mem_limit) : pics mesurés à 50 patients + marge
+# (voir benchmarks/RESULTS.md). Ce sont des plafonds, pas des réservations.
+
 services:
   kafka:
     image: apache/kafka:3.8.0
@@ -33,6 +36,9 @@ services:
       timeout: 15s
       retries: 12
       start_period: 20s
+    # Heap JVM par défaut de l'image : 1 Go.
+    cpus: 2
+    mem_limit: 1536m
 
   kafka-init:
     build: ./docker/kafka-init
@@ -46,6 +52,8 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+    cpus: 0.5
+    mem_limit: 256m
 
   mongodb:
     image: mongo:7
@@ -54,6 +62,15 @@ services:
     volumes:
       - mongo_data:/data/db
       - ./mongo:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
+    # Le cache WiredTiger se dimensionne sur la limite du conteneur.
+    cpus: 1
+    mem_limit: 1g
 
   backend:
     build: ./backend
@@ -63,12 +80,40 @@ services:
     environment:
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB: vitalstream
-      CORS_ORIGINS: ${VITALSTREAM_CORS_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
+      # 4200 : ng serve (développement) ; 4300 : build nginx (service frontend).
+      CORS_ORIGINS: ${VITALSTREAM_CORS_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200,http://localhost:4300,http://127.0.0.1:4300}
       COOKIE_SECURE: ${VITALSTREAM_COOKIE_SECURE:-false}
       BOOTSTRAP_ADMIN_EMAIL: ${VITALSTREAM_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${VITALSTREAM_ADMIN_PASSWORD:-}
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    cpus: 1
+    mem_limit: 256m
+
+  frontend:
+    # Build Angular de production (configuration docker) servi par nginx ;
+    # /api/ est relayé vers le backend (même origine pour le cookie de session).
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "4300:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    cpus: 0.5
+    mem_limit: 64m
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
@@ -80,6 +125,14 @@ services:
       - "9200:9200"
     volumes:
       - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    cpus: 2
+    mem_limit: 1536m
 
   kibana:
     image: docker.elastic.co/kibana/kibana:8.15.0
@@ -88,7 +141,16 @@ services:
     ports:
       - "5601:5601"
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
+    cpus: 1
+    mem_limit: 1g
 
   logstash:
     image: docker.elastic.co/logstash/logstash:8.15.0
@@ -110,7 +172,18 @@ services:
       kafka-init:
         condition: service_completed_successfully
       elasticsearch:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      # L'API HTTP (9600) accepte les connexions mais renvoie une réponse vide
+      # dans cet environnement (y compris sur une image neuve) : on vérifie
+      # que le port est ouvert, donc que l'agent et son API ont démarré.
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9600'"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+    cpus: 2
+    mem_limit: 1g
 
   spark:
     build: ./spark-jobs
@@ -121,7 +194,7 @@ services:
       kafka-init:
         condition: service_completed_successfully
       mongodb:
-        condition: service_started
+        condition: service_healthy
     environment:
       - KAFKA_BOOTSTRAP=kafka:29092
       - MONGO_URI=mongodb://mongodb:27017
@@ -137,8 +210,18 @@ services:
       - ./config:/app/config:ro
       - spark_chk:/chk
       - spark_ivy:/ivy
+    healthcheck:
+      # Interface Spark du driver : répond tant que l'application tourne
+      # (le processus s'arrête si une requête de streaming échoue).
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4040/api/v1/applications', timeout=5)"]
+      interval: 20s
+      timeout: 10s
+      retries: 6
+      # Premier démarrage : téléchargement du connecteur Kafka (cache Ivy).
+      start_period: 180s
     # Mode local : driver et exécuteurs partagent la JVM (heap 1,5 Go) ; le reste
     # couvre les workers Python (pandas/Arrow) et RocksDB (mémoire bornée).
+    cpus: 6
     mem_limit: 3g
     # shuffle.partitions = partitions de vitals.raw (6). Il est figé dans les
     # checkpoints des opérateurs à état : le changer impose un nouveau CHECKPOINT_DIR.
