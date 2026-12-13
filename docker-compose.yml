@@ -93,7 +93,16 @@ services:
   logstash:
     image: docker.elastic.co/logstash/logstash:8.15.0
     environment:
-      - LS_JAVA_OPTS=-Xms512m -Xmx512m
+      # Heap mesurée < 300 Mo à 50 patients : 384 Mo laissent de la marge.
+      - LS_JAVA_OPTS=-Xms384m -Xmx384m
+      # Spark publie ~550 fenêtres d'un coup toutes les 10 s : 4 workers x 500
+      # événements vident un paquet en un seul tour (défaut : 12 workers x 125).
+      - PIPELINE_WORKERS=4
+      - PIPELINE_BATCH_SIZE=500
+      - PIPELINE_BATCH_DELAY=10
+      # Pas de cluster de monitoring : supprime le pipeline .monitoring-logstash
+      # et ses erreurs de licence au démarrage.
+      - XPACK_MONITORING_ENABLED=false
     volumes:
       - ./logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
       - ./elasticsearch/templates:/usr/share/logstash/templates:ro
