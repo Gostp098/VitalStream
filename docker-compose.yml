@@ -117,16 +117,30 @@ services:
       - MONGO_URI=mongodb://mongodb:27017
       # Sous-dossier versionné : à changer quand les offsets Kafka ou la topologie
       # des requêtes changent (les anciens checkpoints restent dans le volume).
-      - CHECKPOINT_DIR=/chk/v3_kafka_volume
+      # v4 : 4 requêtes foreachBatch + state store RocksDB (incompatibles avec v3).
+      - CHECKPOINT_DIR=/chk/v4_rocksdb_foreachbatch
       - THRESHOLDS_FILE=/app/config/thresholds.yaml
+      - ALERT_TRIGGER=2 seconds
+      - AGG_TRIGGER=10 seconds
+      - MAX_OFFSETS_PER_TRIGGER=10000
     volumes:
       - ./config:/app/config:ro
       - spark_chk:/chk
       - spark_ivy:/ivy
+    # Mode local : driver et exécuteurs partagent la JVM (heap 1,5 Go) ; le reste
+    # couvre les workers Python (pandas/Arrow) et RocksDB (mémoire bornée).
+    mem_limit: 3g
+    # shuffle.partitions = partitions de vitals.raw (6). Il est figé dans les
+    # checkpoints des opérateurs à état : le changer impose un nouveau CHECKPOINT_DIR.
     command: >
-      /opt/spark/bin/spark-submit --master local[2]
+      /opt/spark/bin/spark-submit --master local[6]
+      --driver-memory 1536m
       --conf spark.jars.ivy=/ivy
-      --conf spark.sql.shuffle.partitions=2
+      --conf spark.sql.shuffle.partitions=6
+      --conf spark.sql.streaming.stateStore.providerClass=org.apache.spark.sql.execution.streaming.state.RocksDBStateStoreProvider
+      --conf spark.sql.streaming.stateStore.rocksdb.changelogCheckpointing.enabled=true
+      --conf spark.sql.streaming.stateStore.rocksdb.boundedMemoryUsage=true
+      --conf spark.sql.streaming.stateStore.rocksdb.maxMemoryUsageMB=256
       --conf spark.sql.streaming.stopGracefullyOnShutdown=true
       --conf spark.network.timeout=300s
       --conf spark.executor.heartbeatInterval=30s

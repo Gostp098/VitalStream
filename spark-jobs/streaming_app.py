@@ -42,6 +42,14 @@ CHK = os.getenv("CHECKPOINT_DIR", "/tmp/chk")
 
 WATERMARK = os.getenv("WATERMARK", "30 seconds")
 
+# Cadence des micro-batchs : les alertes visent une latence courte, les
+# agrégats suivent le pas de glissement des fenêtres (10 s pour 1m).
+ALERT_TRIGGER = os.getenv("ALERT_TRIGGER", "2 seconds")
+AGG_TRIGGER = os.getenv("AGG_TRIGGER", "10 seconds")
+# Borne la taille d'un batch lors d'un rattrapage (redémarrage, pic) au lieu
+# de lire tout l'arriéré d'un coup.
+MAX_OFFSETS_PER_TRIGGER = os.getenv("MAX_OFFSETS_PER_TRIGGER", "10000")
+
 CONFIG_PATH = os.getenv(
     "THRESHOLDS_FILE",
     "/app/config/thresholds.yaml"
@@ -188,102 +196,104 @@ spark.sparkContext.setLogLevel("WARN")
 
 
 # ============================================================
-# 6. CONNEXION MONGODB
+# 6. SORTIES MONGODB ET KAFKA (APPELÉES DANS foreachBatch)
 # ============================================================
 
-def mongo_sink(collection, key_fields):
-    """
-    Écrit les données dans MongoDB avec UpdateOne et upsert.
+MONGO_BULK_SIZE = 1000
+_mongo_client = None
 
-    Les champs key_fields constituent la clé naturelle.
-    L'upsert permet d'éviter les insertions répétées
-    pour une même clé.
+
+def mongo_collection(name):
+    """Client MongoDB unique pour le driver, réutilisé d'un batch à l'autre."""
+
+    global _mongo_client
+    if _mongo_client is None:
+        from pymongo import MongoClient
+        _mongo_client = MongoClient(MONGO_URI, maxPoolSize=4)
+    return _mongo_client[MONGO_DB][name]
+
+
+def mongo_upsert(rows, collection, key_fields):
+    """
+    Upsert idempotent (clé naturelle key_fields) par bulk_write non ordonné,
+    par paquets de MONGO_BULK_SIZE opérations.
+    """
+
+    from pymongo import UpdateOne
+
+    target = mongo_collection(collection)
+    operations = []
+    for row in rows:
+        document = row.asDict(recursive=True)
+        operations.append(UpdateOne(
+            {key: document[key] for key in key_fields},
+            {"$set": document},
+            upsert=True
+        ))
+        if len(operations) >= MONGO_BULK_SIZE:
+            target.bulk_write(operations, ordered=False)
+            operations = []
+    if operations:
+        target.bulk_write(operations, ordered=False)
+
+
+def kafka_write(batch_df, key_col, topic=None):
+    """
+    Écrit un DataFrame statique (batch) dans Kafka.
+
+    Sans topic, la colonne "topic" de chaque ligne choisit la destination.
+    """
+
+    value_cols = [c for c in batch_df.columns if c != "topic"]
+    out = batch_df.select(
+        *([col("topic")] if topic is None else []),
+        F.col(key_col).cast("string").alias("key"),
+        to_json(struct(*[col(c) for c in value_cols])).alias("value")
+    )
+    writer = (
+        out.write
+        .format("kafka")
+        .option("kafka.bootstrap.servers", KAFKA)
+        .option("kafka.linger.ms", "10")
+    )
+    if topic is not None:
+        writer = writer.option("topic", topic)
+    writer.save()
+
+
+def mongo_and_kafka(collection, key_fields, topic, key_col):
+    """
+    foreachBatch : le batch est calculé une seule fois (persist), puis écrit
+    dans MongoDB et dans Kafka.
+
+    Un seul collect() alimente MongoDB : les micro-batchs font quelques
+    centaines de lignes, et un collect lance un job Spark là où
+    isEmpty() + toLocalIterator() en lançaient un par partition.
+    L'écriture Kafka relit le cache.
     """
 
     def _write(batch_df, batch_id):
-
-        from pymongo import MongoClient, UpdateOne
-
-        def write_partition(rows):
-
-            client = None
-            operations = []
-
-            try:
-
-                for row in rows:
-
-                    if client is None:
-                        client = MongoClient(MONGO_URI)
-
-                    document = row.asDict(recursive=True)
-
-                    operations.append(
-                        UpdateOne(
-                            {
-                                key: document[key]
-                                for key in key_fields
-                            },
-                            {
-                                "$set": document
-                            },
-                            upsert=True
-                        )
-                    )
-
-                    if len(operations) >= 500:
-
-                        client[MONGO_DB][collection].bulk_write(
-                            operations,
-                            ordered=False
-                        )
-
-                        operations = []
-
-                if operations:
-
-                    client[MONGO_DB][collection].bulk_write(
-                        operations,
-                        ordered=False
-                    )
-
-            finally:
-
-                if client is not None:
-                    client.close()
-
-        batch_df.foreachPartition(write_partition)
+        batch_df.persist()
+        try:
+            rows = batch_df.collect()
+            if not rows:
+                return
+            mongo_upsert(rows, collection, key_fields)
+            kafka_write(batch_df, key_col, topic)
+        finally:
+            batch_df.unpersist()
 
     return _write
 
 
-# ============================================================
-# 7. SORTIE KAFKA
-# ============================================================
-
-def to_kafka(df, topic, key_col, name):
-    """
-    Envoie un DataFrame vers un topic Kafka.
-
-    Chaque requête utilise son propre checkpoint.
-    """
-
-    kafka_df = df.select(
-        F.col(key_col).cast("string").alias("key"),
-        to_json(
-            struct(*[F.col(c) for c in df.columns])
-        ).alias("value")
-    )
-
+def start_foreach(df, name, output_mode, trigger, writer):
     return (
-        kafka_df.writeStream
-        .format("kafka")
-        .option("kafka.bootstrap.servers", KAFKA)
-        .option("topic", topic)
-        .option("queryName", name)
+        df.writeStream
+        .queryName(name)
+        .outputMode(output_mode)
         .option("checkpointLocation", f"{CHK}/{name}")
-        .outputMode("append")
-        .trigger(processingTime="5 seconds")
+        .foreachBatch(writer)
+        .trigger(processingTime=trigger)
         .start()
     )
 
@@ -299,6 +309,7 @@ raw = (
     .option("subscribe", "vitals.raw")
     .option("startingOffsets", "latest")
     .option("failOnDataLoss", "false")
+    .option("maxOffsetsPerTrigger", MAX_OFFSETS_PER_TRIGGER)
     .load()
 )
 
@@ -357,27 +368,20 @@ validated = parsed.withColumn("dlq_reason", dlq_reason).withColumn(
 # 11. DEAD LETTER QUEUE (DLQ)
 # ============================================================
 
-dlq = (
+# Message DLQ : {"event": <JSON reçu>, "reason": <motif>}. Il est publié par la
+# requête des alertes brutes (section 19) via une colonne "topic", ce qui évite
+# une requête et une lecture de vitals.raw supplémentaires.
+dlq_messages = (
     validated
     .filter(~col("is_valid"))
     .select(
+        lit("vitals.dlq").alias("topic"),
+        lit(None).cast("string").alias("key"),
         to_json(struct(
             col("json").alias("event"),
             col("dlq_reason").alias("reason")
         )).alias("value")
     )
-)
-
-q_dlq = (
-    dlq.writeStream
-    .format("kafka")
-    .option("kafka.bootstrap.servers", KAFKA)
-    .option("topic", "vitals.dlq")
-    .option("queryName", "dlq")
-    .option("checkpointLocation", f"{CHK}/dlq")
-    .outputMode("append")
-    .trigger(processingTime="5 seconds")
-    .start()
 )
 
 
@@ -487,30 +491,15 @@ agg_1m = build_agg(
     "1m"
 )
 
-q_agg_1m_kafka = to_kafka(
-    agg_1m,
-    "vitals.agg",
-    "patient_id",
-    "agg_1m_kafka_event_id_v2"
-)
+# Mode update : chaque batch publie les fenêtres modifiées vers MongoDB et
+# vitals.agg (Logstash -> Elasticsearch). Les deux sorties sont idempotentes
+# (upsert MongoDB, _id SHA-256 côté Elasticsearch) : la dernière mise à jour
+# d'une fenêtre remplace les précédentes.
+AGG_KEYS = ["patient_id", "window_start", "window_size"]
 
-q_agg_1m_mongo = (
-    agg_1m.writeStream
-    .queryName("agg_1m_mongo")
-    .outputMode("update")
-    .option("checkpointLocation", f"{CHK}/agg_1m_mongo_event_id_v2")
-    .foreachBatch(
-        mongo_sink(
-            "vitals_agg",
-            [
-                "patient_id",
-                "window_start",
-                "window_size"
-            ]
-        )
-    )
-    .trigger(processingTime="5 seconds")
-    .start()
+q_agg_1m = start_foreach(
+    agg_1m, "agg_1m", "update", AGG_TRIGGER,
+    mongo_and_kafka("vitals_agg", AGG_KEYS, "vitals.agg", "patient_id")
 )
 
 
@@ -525,30 +514,9 @@ agg_5m = build_agg(
     "5m"
 )
 
-q_agg_5m_kafka = to_kafka(
-    agg_5m,
-    "vitals.agg",
-    "patient_id",
-    "agg_5m_kafka_event_id_v2"
-)
-
-q_agg_5m_mongo = (
-    agg_5m.writeStream
-    .queryName("agg_5m_mongo")
-    .outputMode("update")
-    .option("checkpointLocation", f"{CHK}/agg_5m_mongo_event_id_v2")
-    .foreachBatch(
-        mongo_sink(
-            "vitals_agg",
-            [
-                "patient_id",
-                "window_start",
-                "window_size"
-            ]
-        )
-    )
-    .trigger(processingTime="5 seconds")
-    .start()
+q_agg_5m = start_foreach(
+    agg_5m, "agg_5m", "update", AGG_TRIGGER,
+    mongo_and_kafka("vitals_agg", AGG_KEYS, "vitals.agg", "patient_id")
 )
 
 
@@ -694,28 +662,14 @@ ZSCORE_MIN_SAMPLES = 30
 ZSCORE_WARNING = 3.0
 ZSCORE_CRITICAL = 5.0
 
-# Une ligne par patient, indicateur et mesure.
-metric_values = clean.select(
+# Une ligne par mesure ; les 5 indicateurs sont traités dans le même groupe
+# patient (un appel Python par patient et non par patient x indicateur).
+zscore_input = clean.select(
     "patient_id",
     "device_id",
     "ward",
     "ts_event",
-    explode(
-        array(*[
-            struct(
-                lit(metric).alias("metric"),
-                col(metric).cast("double").alias("value")
-            )
-            for metric in metric_columns
-        ])
-    ).alias("measurement")
-).select(
-    "patient_id",
-    "device_id",
-    "ward",
-    "ts_event",
-    col("measurement.metric").alias("metric"),
-    col("measurement.value").alias("value")
+    *[col(metric).cast("double").alias(metric) for metric in metric_columns]
 )
 
 # Schéma des alertes Z-Score : identique à celui des alertes YAML.
@@ -732,93 +686,101 @@ zscore_output_schema = T.StructType([
     T.StructField("status", T.StringType(), True)
 ])
 
-# L'état contient les 300 dernières valeurs pour un patient et un indicateur.
+# L'état d'un patient contient, pour chaque indicateur, ses 300 dernières valeurs.
 zscore_state_schema = T.StructType([
-    T.StructField(
-        "values",
-        T.ArrayType(T.DoubleType(), containsNull=False),
-        True
-    )
+    T.StructField(metric, T.ArrayType(T.DoubleType(), containsNull=False), True)
+    for metric in metric_columns
 ])
 
 
-def detect_zscore(key, pdf_iter, state):
-    """Détecte les valeurs atypiques avec une baseline glissante par groupe."""
+ALERT_COLUMNS = [field.name for field in zscore_output_schema.fields]
 
-    patient_id, metric = key
 
-    if state.exists:
-        history = list(state.get[0])
-    else:
-        history = []
+def concat_sorted(pdf_iter):
+    """Concatène et trie par ts_event, sans copie si un seul fragment trié."""
 
-    pdf_list = list(pdf_iter)
-
+    pdf_list = [pdf for pdf in pdf_iter if len(pdf)]
     if not pdf_list:
-        yield pd.DataFrame(columns=[field.name for field in zscore_output_schema.fields])
+        return None
+    batch_pdf = pdf_list[0] if len(pdf_list) == 1 else pd.concat(pdf_list, ignore_index=True)
+    if len(batch_pdf) > 1 and not batch_pdf["ts_event"].is_monotonic_increasing:
+        batch_pdf = batch_pdf.sort_values("ts_event", kind="stable")
+    return batch_pdf
+
+
+def zscore_step(history, value):
+    """
+    Score de la valeur par rapport à la baseline, puis ajout à la baseline.
+
+    Retourne (z_score ou None, historique mis à jour). Le score est calculé
+    avant d'ajouter la mesure courante à la baseline.
+    """
+
+    z_score = None
+    if len(history) >= ZSCORE_MIN_SAMPLES:
+        mean_value = sum(history) / len(history)
+        variance = sum((item - mean_value) ** 2 for item in history) / len(history)
+        std_value = variance ** 0.5
+        if std_value > 0:
+            z_score = (value - mean_value) / std_value
+
+    history.append(value)
+    if len(history) > ZSCORE_WINDOW:
+        history = history[-ZSCORE_WINDOW:]
+    return z_score, history
+
+
+def detect_zscore(key, pdf_iter, state):
+    """Détecte les valeurs atypiques avec une baseline glissante par patient et indicateur."""
+
+    (patient_id,) = key
+
+    batch_pdf = concat_sorted(pdf_iter)
+
+    # Aucun DataFrame n'est produit pour un groupe sans alerte : Spark accepte
+    # un itérateur vide, ce qui évite une allocation pandas par groupe.
+    if batch_pdf is None:
         return
 
-    batch_pdf = pd.concat(pdf_list, ignore_index=True)
-    batch_pdf = batch_pdf.sort_values("ts_event", kind="stable")
+    if state.exists:
+        saved = state.get
+        histories = {m: list(saved[i] or []) for i, m in enumerate(metric_columns)}
+    else:
+        histories = {m: [] for m in metric_columns}
 
     output_rows = []
 
     for row in batch_pdf.itertuples(index=False):
-        value = float(row.value)
-        z_score = None
+        for metric in metric_columns:
+            value = float(getattr(row, metric))
+            z_score, histories[metric] = zscore_step(histories[metric], value)
 
-        # Le score est calculé avant d'ajouter la mesure courante à la baseline.
-        if len(history) >= ZSCORE_MIN_SAMPLES:
-            mean_value = sum(history) / len(history)
-            variance = sum(
-                (item - mean_value) ** 2 for item in history
-            ) / len(history)
-            std_value = variance ** 0.5
-
-            if std_value > 0:
-                z_score = (value - mean_value) / std_value
-
-        history.append(value)
-        if len(history) > ZSCORE_WINDOW:
-            history = history[-ZSCORE_WINDOW:]
-
-        if z_score is not None and abs(z_score) > ZSCORE_WARNING:
-            severity = (
-                "CRITICAL"
-                if abs(z_score) >= ZSCORE_CRITICAL
-                else "WARNING"
-            )
-
-            timestamp = pd.Timestamp(row.ts_event)
-            timestamp_text = (
-                timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-            )
-
-            output_rows.append({
-                "patient_id": str(patient_id),
-                "device_id": row.device_id,
-                "ward": row.ward,
-                "ts": timestamp_text,
-                "metric": str(metric),
-                "value": value,
-                "severity": severity,
-                "rule": "zscore_anomaly",
-                "source": "zscore",
-                "status": "open"
-            })
+            if z_score is not None and abs(z_score) > ZSCORE_WARNING:
+                severity = "CRITICAL" if abs(z_score) >= ZSCORE_CRITICAL else "WARNING"
+                timestamp = pd.Timestamp(row.ts_event)
+                output_rows.append({
+                    "patient_id": str(patient_id),
+                    "device_id": row.device_id,
+                    "ward": row.ward,
+                    "ts": timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+                    "metric": metric,
+                    "value": value,
+                    "severity": severity,
+                    "rule": "zscore_anomaly",
+                    "source": "zscore",
+                    "status": "open"
+                })
 
     # L'état est sauvegardé par Spark et restauré après redémarrage.
-    state.update((history,))
+    state.update(tuple(histories[m] for m in metric_columns))
 
-    yield pd.DataFrame(
-        output_rows,
-        columns=[field.name for field in zscore_output_schema.fields]
-    )
+    if output_rows:
+        yield pd.DataFrame(output_rows, columns=ALERT_COLUMNS)
 
 
 zscore_alerts = (
-    metric_values
-    .groupBy("patient_id", "metric")
+    zscore_input
+    .groupBy("patient_id")
     .applyInPandasWithState(
         detect_zscore,
         outputStructType=zscore_output_schema,
@@ -844,11 +806,26 @@ all_alerts = alerts.unionByName(zscore_alerts)
 # Les alertes YAML et Z-Score sont envoyées vers Kafka.
 # Elles seront ensuite filtrées par une deuxième requête Spark.
 
-q_alerts_raw_kafka = to_kafka(
-    all_alerts,
-    "alerts.raw",
-    "patient_id",
-    "alerts_raw_kafka_f7_event_id_v2"
+# Une seule requête publie les alertes brutes (alerts.raw) et les rejets
+# (vitals.dlq) : la colonne "topic" choisit la destination de chaque ligne.
+alert_messages = all_alerts.select(
+    lit("alerts.raw").alias("topic"),
+    col("patient_id").cast("string").alias("key"),
+    to_json(struct(*[col(c) for c in all_alerts.columns])).alias("value")
+)
+
+q_alerts_raw = (
+    alert_messages.unionByName(dlq_messages)
+    .writeStream
+    .format("kafka")
+    .queryName("alerts_raw_dlq")
+    .option("kafka.bootstrap.servers", KAFKA)
+    .option("kafka.linger.ms", "5")
+    # Checkpoint renommé : état Z-score groupé par patient (schéma différent).
+    .option("checkpointLocation", f"{CHK}/alerts_raw_dlq_zscore_by_patient")
+    .outputMode("append")
+    .trigger(processingTime=ALERT_TRIGGER)
+    .start()
 )
 
 
@@ -864,6 +841,7 @@ raw_alerts = (
     .option("kafka.bootstrap.servers", KAFKA)
     .option("subscribe", "alerts.raw")
     .option("startingOffsets", "earliest")
+    .option("maxOffsetsPerTrigger", MAX_OFFSETS_PER_TRIGGER)
     .load()
 )
 
@@ -909,23 +887,10 @@ def filter_alert_storm(key, pdf_iter, state):
     L'état est sauvegardé par Spark dans le checkpoint.
     """
 
-    columns = [
-        field.name
-        for field in zscore_output_schema.fields
-    ]
+    batch_pdf = concat_sorted(pdf_iter)
 
-    pdf_list = list(pdf_iter)
-
-    if not pdf_list:
-        yield pd.DataFrame(columns=columns)
+    if batch_pdf is None:
         return
-
-    batch_pdf = pd.concat(pdf_list, ignore_index=True)
-
-    batch_pdf = batch_pdf.sort_values(
-        "ts_event",
-        kind="stable"
-    )
 
     last_emitted_ts = None
 
@@ -970,10 +935,8 @@ def filter_alert_storm(key, pdf_iter, state):
             last_emitted_ts.to_pydatetime(),
         ))
 
-    yield pd.DataFrame(
-        output_rows,
-        columns=columns
-    )
+    if output_rows:
+        yield pd.DataFrame(output_rows, columns=ALERT_COLUMNS)
 
 
 # ============================================================
@@ -998,42 +961,14 @@ filtered_alerts = (
 
 
 # ============================================================
-# 23. F7 - SORTIE DES ALERTES FILTREES VERS KAFKA
+# 23. F7 - SORTIE DES ALERTES FILTRÉES (MONGODB + KAFKA)
 # ============================================================
 
-q_alerts_kafka = to_kafka(
-    filtered_alerts,
-    "alerts",
-    "patient_id",
-    "alerts_kafka_f7"
-)
-
-
-# ============================================================
-# 24. F7 - SORTIE DES ALERTES FILTREES VERS MONGODB
-# ============================================================
-
-q_alerts_mongo = (
-    filtered_alerts.writeStream
-    .queryName("alerts_mongo")
-    .outputMode("append")
-    .option(
-        "checkpointLocation",
-        f"{CHK}/alerts_mongo_f7"
-    )
-    .foreachBatch(
-        mongo_sink(
-            "alerts",
-            [
-                "patient_id",
-                "ts",
-                "metric",
-                "source"
-            ]
-        )
-    )
-    .trigger(processingTime="5 seconds")
-    .start()
+# Une seule requête et un seul état anti-rafale : MongoDB et le topic alerts
+# reçoivent exactement les mêmes alertes, calculées une fois par batch.
+q_alerts = start_foreach(
+    filtered_alerts, "alerts", "append", ALERT_TRIGGER,
+    mongo_and_kafka("alerts", ["patient_id", "ts", "metric", "source"], "alerts", "patient_id")
 )
 
 
@@ -1051,6 +986,9 @@ print("MongoDB database:", MONGO_DB)
 print("Checkpoint dir  :", CHK)
 print("Watermark       :", WATERMARK)
 print("Thresholds file :", CONFIG_PATH)
+print("Triggers        : alertes", ALERT_TRIGGER, "/ agrégats", AGG_TRIGGER)
+print("maxOffsetsPerTrigger :", MAX_OFFSETS_PER_TRIGGER)
+print("State store     :", spark.conf.get("spark.sql.streaming.stateStore.providerClass"))
 
 print("Active queries:")
 
