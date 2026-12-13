@@ -1,0 +1,16 @@
+# Fins de ligne LF dans le dépôt et dans la copie de travail, quel que soit
+# core.autocrlf (supprime les avertissements LF/CRLF sous Windows).
+* text=auto eol=lf
+
+# Scripts Windows : CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binaires
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
