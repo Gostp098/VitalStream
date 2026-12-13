@@ -1,0 +1,34 @@
+<aside class="sidebar">
+
+  <div class="sidebar-brand">
+    <div class="brand-icon">V</div>
+    <div>
+      <h2>VitalStream</h2>
+      <span>Hospital Intelligence</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <p class="section-title">MENU PRINCIPAL</p>
+
+    <nav>
+      @for (item of navigationItems(); track item.route) {
+        <a
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: true }"
+          class="nav-item"
+        >
+          <span class="nav-icon">{{ item.label.charAt(0) }}</span>
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </nav>
+  </div>
+
+  <div class="sidebar-footer">
+    <span class="status-indicator"></span>
+    <span>System Online</span>
+  </div>
+
+</aside>

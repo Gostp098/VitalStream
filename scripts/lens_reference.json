@@ -1,0 +1,166 @@
+﻿{
+    "id":  "2488369f-4424-43d3-89ae-b8eb8d41178c",
+    "type":  "lens",
+    "namespaces":  [
+                       "default"
+                   ],
+    "migrationVersion":  {
+                             "lens":  "8.9.0"
+                         },
+    "updated_at":  "2026-11-25T07:56:41.867Z",
+    "created_at":  "2026-11-25T07:56:41.867Z",
+    "version":  "WzM0LDJd",
+    "attributes":  {
+                       "title":  "Heart Rate Evolution",
+                       "description":  "Evolution of average heart rate over time",
+                       "visualizationType":  "lnsXY",
+                       "state":  {
+                                     "visualization":  {
+                                                           "legend":  {
+                                                                          "isVisible":  true,
+                                                                          "position":  "right"
+                                                                      },
+                                                           "valueLabels":  "hide",
+                                                           "fittingFunction":  "None",
+                                                           "axisTitlesVisibilitySettings":  {
+                                                                                                "x":  true,
+                                                                                                "yLeft":  true,
+                                                                                                "yRight":  true
+                                                                                            },
+                                                           "tickLabelsVisibilitySettings":  {
+                                                                                                "x":  true,
+                                                                                                "yLeft":  true,
+                                                                                                "yRight":  true
+                                                                                            },
+                                                           "labelsOrientation":  {
+                                                                                     "x":  0,
+                                                                                     "yLeft":  0,
+                                                                                     "yRight":  0
+                                                                                 },
+                                                           "gridlinesVisibilitySettings":  {
+                                                                                               "x":  true,
+                                                                                               "yLeft":  true,
+                                                                                               "yRight":  true
+                                                                                           },
+                                                           "preferredSeriesType":  "line",
+                                                           "layers":  [
+                                                                          {
+                                                                              "layerId":  "30ecc1b9-62be-4f3d-8f0e-b89989a80e2c",
+                                                                              "accessors":  [
+                                                                                                "f0cf2c1b-a7ed-4ca1-bd7f-ab6831bc8588"
+                                                                                            ],
+                                                                              "position":  "top",
+                                                                              "seriesType":  "line",
+                                                                              "showGridlines":  false,
+                                                                              "layerType":  "data",
+                                                                              "colorMapping":  {
+                                                                                                   "assignments":  [
+
+                                                                                                                   ],
+                                                                                                   "specialAssignments":  [
+                                                                                                                              {
+                                                                                                                                  "rule":  {
+                                                                                                                                               "type":  "other"
+                                                                                                                                           },
+                                                                                                                                  "color":  {
+                                                                                                                                                "type":  "loop"
+                                                                                                                                            },
+                                                                                                                                  "touched":  false
+                                                                                                                              }
+                                                                                                                          ],
+                                                                                                   "paletteId":  "eui_amsterdam_color_blind",
+                                                                                                   "colorMode":  {
+                                                                                                                     "type":  "categorical"
+                                                                                                                 }
+                                                                                               },
+                                                                              "xAccessor":  "4471ee5b-9432-4e7a-affa-b588a7a75a7c",
+                                                                              "yConfig":  [
+                                                                                              {
+                                                                                                  "forAccessor":  "f0cf2c1b-a7ed-4ca1-bd7f-ab6831bc8588",
+                                                                                                  "color":  "#ef3e1a"
+                                                                                              }
+                                                                                          ]
+                                                                          }
+                                                                      ]
+                                                       },
+                                     "query":  {
+                                                   "query":  "",
+                                                   "language":  "kuery"
+                                               },
+                                     "filters":  [
+
+                                                 ],
+                                     "datasourceStates":  {
+                                                              "formBased":  {
+                                                                                "layers":  {
+                                                                                               "30ecc1b9-62be-4f3d-8f0e-b89989a80e2c":  {
+                                                                                                                                            "columns":  {
+                                                                                                                                                            "4471ee5b-9432-4e7a-affa-b588a7a75a7c":  {
+                                                                                                                                                                                                         "label":  "Temps",
+                                                                                                                                                                                                         "dataType":  "date",
+                                                                                                                                                                                                         "operationType":  "date_histogram",
+                                                                                                                                                                                                         "sourceField":  "window_end",
+                                                                                                                                                                                                         "isBucketed":  true,
+                                                                                                                                                                                                         "scale":  "interval",
+                                                                                                                                                                                                         "params":  {
+                                                                                                                                                                                                                        "interval":  "auto",
+                                                                                                                                                                                                                        "includeEmptyRows":  true,
+                                                                                                                                                                                                                        "dropPartials":  false
+                                                                                                                                                                                                                    },
+                                                                                                                                                                                                         "customLabel":  true
+                                                                                                                                                                                                     },
+                                                                                                                                                            "f0cf2c1b-a7ed-4ca1-bd7f-ab6831bc8588":  {
+                                                                                                                                                                                                         "label":  "Fréquence cardiaque moyenne (bpm)",
+                                                                                                                                                                                                         "dataType":  "number",
+                                                                                                                                                                                                         "operationType":  "average",
+                                                                                                                                                                                                         "sourceField":  "hr_avg",
+                                                                                                                                                                                                         "isBucketed":  false,
+                                                                                                                                                                                                         "scale":  "ratio",
+                                                                                                                                                                                                         "params":  {
+                                                                                                                                                                                                                        "emptyAsNull":  true
+                                                                                                                                                                                                                    },
+                                                                                                                                                                                                         "customLabel":  true
+                                                                                                                                                                                                     }
+                                                                                                                                                        },
+                                                                                                                                            "columnOrder":  [
+                                                                                                                                                                "4471ee5b-9432-4e7a-affa-b588a7a75a7c",
+                                                                                                                                                                "f0cf2c1b-a7ed-4ca1-bd7f-ab6831bc8588"
+                                                                                                                                                            ],
+                                                                                                                                            "sampling":  1,
+                                                                                                                                            "ignoreGlobalFilters":  false,
+                                                                                                                                            "incompleteColumns":  {
+
+                                                                                                                                                                  }
+                                                                                                                                        }
+                                                                                           }
+                                                                            },
+                                                              "indexpattern":  {
+                                                                                   "layers":  {
+
+                                                                                              }
+                                                                               },
+                                                              "textBased":  {
+                                                                                "layers":  {
+
+                                                                                           }
+                                                                            }
+                                                          },
+                                     "internalReferences":  [
+
+                                                            ],
+                                     "adHocDataViews":  {
+
+                                                        }
+                                 }
+                   },
+    "references":  [
+                       {
+                           "type":  "index-pattern",
+                           "id":  "37d0e6d2-639d-4e6a-8339-fc8bac3a1f0f",
+                           "name":  "indexpattern-datasource-layer-30ecc1b9-62be-4f3d-8f0e-b89989a80e2c"
+                       }
+                   ],
+    "managed":  false,
+    "coreMigrationVersion":  "8.8.0",
+    "typeMigrationVersion":  "8.9.0"
+}

@@ -1,0 +1,5 @@
+raw:    {name: vitals.raw, partitions: 6, retention_days: 7}
+agg:    {name: vitals.agg, partitions: 6, retention_days: 7}
+alerts: {name: alerts,     partitions: 3, retention_days: 30}
+alerts_raw: {name: alerts.raw, partitions: 3, retention_days: 7}
+dlq:    {name: vitals.dlq, partitions: 1, retention_days: 30}

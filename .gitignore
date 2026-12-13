@@ -1,0 +1,21 @@
+# Environnement Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Secrets et variables d'environnement
+.env
+.env.*
+!.env.example
+
+# Fichiers générés
+*.log
+*.checkpoint/
+.sparkStaging/
+
+# IDE et système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

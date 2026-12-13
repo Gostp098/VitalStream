@@ -1,0 +1,28 @@
+# Seuils d'alerte indicatifs, NON cliniques (usage pédagogique uniquement)
+# Les noms de champs correspondent à ceux du schéma vital_event.schema.json
+# "high" : alerte si valeur > seuil / "low" : alerte si valeur < seuil
+
+heart_rate:        # bpm
+  normal: [60, 100]
+  warning:  { high: 110, low: 50 }
+  critical: { high: 130, low: 40 }
+
+spo2:              # %
+  normal: [95, 100]
+  warning:  { low: 94 }
+  critical: { low: 90 }
+
+temperature:       # °C
+  normal: [36.1, 37.5]
+  warning:  { high: 38.0, low: 35.5 }
+  critical: { high: 39.5, low: 35.0 }
+
+bp_sys:            # mmHg (tension systolique)
+  normal: [100, 130]
+  warning:  { high: 160, low: 95 }
+  critical: { high: 180, low: 85 }
+
+resp_rate:         # par minute
+  normal: [12, 20]
+  warning:  { high: 24, low: 10 }
+  critical: { high: 30, low: 8 }

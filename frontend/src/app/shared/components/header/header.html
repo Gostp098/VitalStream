@@ -1,0 +1,22 @@
+<header class="topbar">
+
+  <div class="page-heading">
+    <h1>{{ title }}</h1>
+    <p>VitalStream · données synthétiques du pipeline</p>
+  </div>
+
+  <div class="header-actions">
+
+    <div class="system-status">
+      <span class="status-dot"></span>
+      <span>Session sécurisée</span>
+    </div>
+
+    @if (auth.user(); as user) {
+      <a class="user-profile" routerLink="/profile"><div class="user-avatar">{{ user.full_name.charAt(0) }}</div><div class="user-info"><strong>{{ user.full_name }}</strong><span>{{ auth.roleLabel(user.role) }}</span></div></a>
+      <button type="button" class="logout-button" (click)="logout()">Déconnexion</button>
+    }
+
+  </div>
+
+</header>

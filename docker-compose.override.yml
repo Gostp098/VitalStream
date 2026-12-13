@@ -1,0 +1,7 @@
+# Override local : le service Windows MongoDB occupe déjà 127.0.0.1:27017.
+# Le MongoDB de VitalStream est donc publié sur l'hôte en 27018.
+# Spark et le backend utilisent le réseau Docker interne (mongodb:27017), inchangé.
+services:
+  mongodb:
+    ports: !override
+      - "27018:27017"

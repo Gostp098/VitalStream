@@ -1,0 +1,165 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --secondary: #14b8a6;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+
+  --background: #f1f5f9;
+  --surface: #ffffff;
+  --text-primary: #101b33;
+  --text-secondary: #64748b;
+  --border: #e2e8f0;
+
+  --radius: 12px;
+  --shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', sans-serif;
+  background: var(--background);
+  color: var(--text-primary);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.page-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.page-intro h2 {
+  margin: 4px 0;
+  color: #101b33;
+  font-size: 25px;
+}
+
+.page-intro p:not(.eyebrow) {
+  margin: 5px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.panel {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(15 23 42 / 3%);
+}
+
+.panel h3 {
+  margin: 0 0 12px;
+  color: #101b33;
+  font-size: 15px;
+}
+
+.user-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.user-form input,
+.user-form select,
+.table-wrap select,
+.table-wrap input {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #d7e0e9;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.user-form button,
+.table-wrap button {
+  min-height: 40px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  color: #fff;
+  background: #2563eb;
+  font-weight: 600;
+}
+
+.user-form button:hover,
+.table-wrap button:hover {
+  background: #1d4ed8;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table-wrap table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+}
+
+.table-wrap th {
+  padding: 11px 12px;
+  color: #64748b;
+  background: #f8fafc;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.table-wrap td {
+  padding: 10px 12px;
+  border-top: 1px solid #edf1f5;
+  color: #334155;
+  vertical-align: middle;
+}
+
+.table-wrap td small {
+  display: block;
+  margin-top: 4px;
+  color: #64748b;
+}
+
+.table-wrap td input {
+  display: block;
+  width: 170px;
+  margin: 4px 0;
+}
+
+@media (max-width: 760px) {
+  .page-intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+}

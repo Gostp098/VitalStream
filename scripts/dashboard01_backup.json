@@ -1,0 +1,34 @@
+﻿{
+    "id":  "57cd83eb-a0c0-47b0-ba83-e3054b3a3446",
+    "type":  "dashboard",
+    "namespaces":  [
+                       "default"
+                   ],
+    "migrationVersion":  {
+                             "dashboard":  "10.2.0"
+                         },
+    "updated_at":  "2026-12-08T04:11:13.150Z",
+    "created_at":  "2026-12-07T08:17:45.983Z",
+    "version":  "WzExMCw2XQ==",
+    "attributes":  {
+                       "version":  2,
+                       "kibanaSavedObjectMeta":  {
+                                                     "searchSourceJSON":  "{\"query\":{\"query\":\"\",\"language\":\"kuery\"},\"filter\":[]}"
+                                                 },
+                       "description":  "",
+                       "timeRestore":  false,
+                       "optionsJSON":  "{\"useMargins\":true,\"syncColors\":false,\"syncCursor\":true,\"syncTooltips\":false,\"hidePanelTitles\":false}",
+                       "panelsJSON":  "[{\"type\":\"lens\",\"gridData\":{\"x\":0,\"y\":0,\"w\":24,\"h\":15,\"i\":\"3293c338-3a61-429a-8baa-7f3a5bb851c8\"},\"panelIndex\":\"3293c338-3a61-429a-8baa-7f3a5bb851c8\",\"embeddableConfig\":{\"attributes\":{\"title\":\"\",\"visualizationType\":\"lnsMetric\",\"type\":\"lens\",\"references\":[{\"type\":\"index-pattern\",\"id\":\"9e597656-6f9a-448d-9c39-22b41722bc30\",\"name\":\"indexpattern-datasource-layer-0d0f1f19-d926-426b-8940-5a3559466519\"}],\"state\":{\"visualization\":{\"layerId\":\"0d0f1f19-d926-426b-8940-5a3559466519\",\"layerType\":\"data\",\"metricAccessor\":\"d9b2b377-918b-451e-8cc6-10e08ffbf142\"},\"query\":{\"query\":\"\",\"language\":\"kuery\"},\"filters\":[],\"datasourceStates\":{\"formBased\":{\"layers\":{\"0d0f1f19-d926-426b-8940-5a3559466519\":{\"columns\":{\"d9b2b377-918b-451e-8cc6-10e08ffbf142\":{\"label\":\"Count of records\",\"dataType\":\"number\",\"operationType\":\"count\",\"isBucketed\":false,\"scale\":\"ratio\",\"sourceField\":\"___records___\",\"params\":{\"emptyAsNull\":true}}},\"columnOrder\":[\"d9b2b377-918b-451e-8cc6-10e08ffbf142\"],\"incompleteColumns\":{}}}},\"indexpattern\":{\"layers\":{}},\"textBased\":{\"layers\":{}}},\"internalReferences\":[],\"adHocDataViews\":{}}},\"enhancements\":{}},\"title\":\"KPI - Total Alerts\"}]",
+                       "title":  "01 - Hospital Command Center | VitalStream"
+                   },
+    "references":  [
+                       {
+                           "type":  "index-pattern",
+                           "id":  "9e597656-6f9a-448d-9c39-22b41722bc30",
+                           "name":  "3293c338-3a61-429a-8baa-7f3a5bb851c8:indexpattern-datasource-layer-0d0f1f19-d926-426b-8940-5a3559466519"
+                       }
+                   ],
+    "managed":  false,
+    "coreMigrationVersion":  "8.8.0",
+    "typeMigrationVersion":  "10.2.0"
+}

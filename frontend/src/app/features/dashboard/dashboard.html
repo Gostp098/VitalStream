@@ -1,0 +1,9 @@
+<section class="page-stack">
+  <div class="page-intro"><div><p class="eyebrow">SURVEILLANCE SYNTHÉTIQUE · {{ scopeLabel }}</p><h2>Vue d’ensemble</h2><p>Indicateurs calculés à partir des collections MongoDB visibles selon votre rôle.</p></div><span class="demo-badge">Données de simulation</span></div>
+  @if (loading) { <div class="panel">Chargement des données…</div> }
+  @if (error) { <div class="notice"><strong>Backend indisponible</strong><span>{{ error }}. Vérifiez que l’API tourne sur le port 8000.</span></div> }
+  @if (overview; as data) {
+    <div class="summary-grid"><article class="summary-card"><span>Patients dans le périmètre</span><strong>{{ data.patients }}</strong><small>Fiches synthétiques pseudonymisées</small></article><article class="summary-card"><span>Alertes ouvertes</span><strong>{{ data.open_alerts }}</strong><small>Depuis MongoDB.alerts</small></article><article class="summary-card"><span>Alertes critiques</span><strong class="text-critical">{{ data.critical_alerts }}</strong><small>À examiner dans le flux d’alertes</small></article></div>
+    <section class="panel"><div class="toolbar"><div><h3>Alertes récentes</h3><p>Derniers événements du périmètre autorisé.</p></div><a routerLink="/alerts">Consulter toutes les alertes</a></div><div class="table-wrap"><table><thead><tr><th>Date UTC</th><th>Patient</th><th>Service</th><th>Mesure</th><th>Valeur</th><th>Niveau</th></tr></thead><tbody>@for (alert of data.recent_alerts; track alert['patient_id']+alert['ts']+alert['metric']) {<tr><td>{{ alert['ts'] }}</td><td>{{ alert['patient_id'] }}</td><td>{{ alert['ward'] }}</td><td>{{ alert['metric'] }}</td><td>{{ alert['value'] }}</td><td><span class="status-pill" [class.critical]="alert['severity']==='CRITICAL'" [class.warning]="alert['severity']==='WARNING'">{{ alert['severity'] }}</span></td></tr>} @empty {<tr><td colspan="6">Aucune alerte dans ce périmètre.</td></tr>}</tbody></table></div></section>
+  }
+</section>
