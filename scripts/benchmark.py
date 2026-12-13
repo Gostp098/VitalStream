@@ -132,7 +132,7 @@ class Sampler:
                                              "window_size": 1, "event_count": 1}):
                     self._agg("mongo", a, now)
                 r = requests.post(f"{ES}/alerts-*/_search", json={
-                    "size": 10000, "_source": ["ts"], "query": {"range": {"@timestamp": {"gte": t0s}}}}, timeout=10).json()
+                    "size": 10000, "_source": ["ts"], "query": {"range": {"@timestamp": {"gte": t0s}}}}, timeout=30).json()
                 for h in r.get("hits", {}).get("hits", []):
                     k = ("es_alert", h["_id"])
                     if k not in self.seen:
@@ -140,7 +140,7 @@ class Sampler:
                         self.lat["es_alert"].append((now - parse_ts(h["_source"]["ts"])).total_seconds())
                 r = requests.post(f"{ES}/vitals-agg-*/_search", json={
                     "size": 10000, "_source": ["patient_id", "window_start", "window_end", "window_size", "event_count"],
-                    "query": {"range": {"@timestamp": {"gte": t0s}}}}, timeout=10).json()
+                    "query": {"range": {"@timestamp": {"gte": t0s}}}}, timeout=30).json()
                 for h in r.get("hits", {}).get("hits", []):
                     self._agg("es", h["_source"], now)
             except Exception as exc:  # noqa: BLE001
