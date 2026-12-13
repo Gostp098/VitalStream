@@ -1,0 +1,35 @@
+{
+  "index_patterns": ["alerts-*"],
+  "priority": 200,
+  "_meta": {
+    "description": "VitalStream - alertes (Logstash, topic alerts). Installé par Logstash au démarrage.",
+    "note": "Les champs catégoriels gardent un sous-champ .keyword pour rester compatibles avec les visualisations Kibana et les index créés avant ce template."
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "1s"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "@version": { "type": "keyword" },
+        "ts": { "type": "date" },
+        "patient_id": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "device_id": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "ward": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "metric": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "severity": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "rule": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "source": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "status": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "value": { "type": "float" },
+        "latency_ms": { "type": "long" },
+        "tags": { "type": "keyword" },
+        "event": { "type": "object", "enabled": false }
+      }
+    }
+  }
+}

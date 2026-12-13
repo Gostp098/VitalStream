@@ -1,0 +1,42 @@
+{
+  "index_patterns": ["vitals-agg-*"],
+  "priority": 200,
+  "_meta": {
+    "description": "VitalStream - agrégats 1m/5m (Logstash, topic vitals.agg). Installé par Logstash au démarrage.",
+    "note": "refresh_interval 5s : les fenêtres sont mises à jour toutes les 10 s par Spark ; un refresh par seconde n'apporte rien et coûte des segments."
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "5s"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "@version": { "type": "keyword" },
+        "window_start": { "type": "date" },
+        "window_end": { "type": "date" },
+        "window_size": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "patient_id": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "ward": { "type": "keyword", "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } } },
+        "avg_heart_rate": { "type": "float" },
+        "min_heart_rate": { "type": "long" },
+        "max_heart_rate": { "type": "long" },
+        "avg_spo2": { "type": "float" },
+        "min_spo2": { "type": "float" },
+        "max_spo2": { "type": "float" },
+        "avg_temperature": { "type": "float" },
+        "min_temperature": { "type": "float" },
+        "max_temperature": { "type": "float" },
+        "avg_bp_sys": { "type": "float" },
+        "avg_bp_dia": { "type": "float" },
+        "avg_resp_rate": { "type": "float" },
+        "event_count": { "type": "long" },
+        "tags": { "type": "keyword" },
+        "event": { "type": "object", "enabled": false }
+      }
+    }
+  }
+}

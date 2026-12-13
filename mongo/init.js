@@ -16,8 +16,13 @@ vs.alerts.createIndex({ severity: 1 });
 vs.alerts.createIndex({ ts: 1 });
 // cle naturelle utilisee par les upserts Spark -> ecritures idempotentes
 vs.alerts.createIndex({ patient_id: 1, ts: 1, metric: 1, source: 1 }, { unique: true });
+// périmètre par service + tri des plus récentes (API /dashboard/alerts, /dashboard/overview)
+vs.alerts.createIndex({ ward: 1, ts: -1 });
 
 vs.vitals_agg.createIndex({ patient_id: 1, window_start: 1 });
+// dernières fenêtres, globales ou par service (API /dashboard/vitals)
+vs.vitals_agg.createIndex({ window_start: -1 });
+vs.vitals_agg.createIndex({ ward: 1, window_start: -1 });
 vs.vitals_agg.createIndex(
   { patient_id: 1, window_start: 1, window_size: 1 }, { unique: true });
 

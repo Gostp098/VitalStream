@@ -96,6 +96,7 @@ services:
       - LS_JAVA_OPTS=-Xms512m -Xmx512m
     volumes:
       - ./logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+      - ./elasticsearch/templates:/usr/share/logstash/templates:ro
     depends_on:
       kafka-init:
         condition: service_completed_successfully
