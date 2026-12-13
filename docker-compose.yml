@@ -20,6 +20,32 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Données persistantes (par défaut l'image écrit dans /tmp/kafka-logs, perdu à chaque recréation)
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Les topics sont créés par kafka-init depuis config/topics.yaml : pas d'auto-création
+      # par un consommateur (Logstash créait sinon des topics à 1 partition).
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 15s
+      retries: 12
+      start_period: 20s
+
+  kafka-init:
+    build: ./docker/kafka-init
+    restart: "no"
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      TOPICS_FILE: /app/config/topics.yaml
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./config:/app/config:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
 
   mongodb:
     image: mongo:7
@@ -71,8 +97,10 @@ services:
     volumes:
       - ./logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
     depends_on:
-      - kafka
-      - elasticsearch
+      kafka-init:
+        condition: service_completed_successfully
+      elasticsearch:
+        condition: service_started
 
   spark:
     build: ./spark-jobs
@@ -80,12 +108,16 @@ services:
     stop_grace_period: 60s
     user: "0"
     depends_on:
-      - kafka
-      - mongodb
+      kafka-init:
+        condition: service_completed_successfully
+      mongodb:
+        condition: service_started
     environment:
       - KAFKA_BOOTSTRAP=kafka:29092
       - MONGO_URI=mongodb://mongodb:27017
-      - CHECKPOINT_DIR=/chk
+      # Sous-dossier versionné : à changer quand les offsets Kafka ou la topologie
+      # des requêtes changent (les anciens checkpoints restent dans le volume).
+      - CHECKPOINT_DIR=/chk/v3_kafka_volume
       - THRESHOLDS_FILE=/app/config/thresholds.yaml
     volumes:
       - ./config:/app/config:ro
@@ -103,6 +135,7 @@ services:
       /app/streaming_app.py
 
 volumes:
+  kafka_data:
   mongo_data:
   es_data:
   spark_chk:
