@@ -3,7 +3,7 @@
 Envoie une charge simulée dans vitals.raw et relève pendant le run :
 - débit Kafka par topic (offsets de fin avant/après) ;
 - durée des micro-batchs Spark (logs [STREAM_PROGRESS]) et avertissements « falling behind » ;
-- lag du groupe Logstash (kafka-consumer-groups.sh dans le conteneur kafka) ;
+- lag du groupe Logstash toutes les 0,5 s (API admin confluent-kafka depuis l'hôte) ;
 - latence d'apparition des alertes (MongoDB, Elasticsearch) par rapport au ts de l'événement ;
 - fraîcheur des agrégats : 1re apparition - début de fenêtre, dernière mise à jour - fin de fenêtre ;
 - CPU et RAM de chaque conteneur (docker stats).
@@ -22,6 +22,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
+from confluent_kafka import ConsumerGroupTopicPartitions
+from confluent_kafka import TopicPartition as TP
+from confluent_kafka.admin import AdminClient, OffsetSpec
 from kafka import KafkaConsumer, TopicPartition
 from pymongo import MongoClient
 
@@ -30,6 +33,9 @@ MONGO = "mongodb://localhost:27018"
 ES = "http://localhost:9200"
 TOPICS = ["vitals.raw", "vitals.agg", "alerts.raw", "alerts", "vitals.dlq"]
 SPARK = "vitalstream-spark-1"
+LOGSTASH_GROUP = "logstash-vitalstream"
+LAG_INTERVAL = 0.5      # secondes entre deux mesures de lag
+ADMIN_TIMEOUT = 5       # délai maximum d'un appel admin Kafka (s)
 
 
 def iso(dt):
@@ -100,21 +106,30 @@ class Sampler:
             self.stop.wait(5)
 
     def lag(self):
-        cmd = ["docker", "exec", "kafka", "/opt/kafka/bin/kafka-consumer-groups.sh",
-               "--bootstrap-server", "localhost:9092", "--describe", "--group", "logstash-vitalstream"]
+        """
+        Lag du groupe Logstash, échantillonné toutes les LAG_INTERVAL secondes
+        depuis l'hôte avec l'API admin de confluent-kafka (un seul client
+        réutilisé). Contrairement à kafka-consumer-groups.sh, aucune JVM n'est
+        lancée dans le conteneur Kafka : son CPU n'est pas faussé par la mesure.
+        """
+        admin = AdminClient({"bootstrap.servers": BOOT})
+        group = [ConsumerGroupTopicPartitions(LOGSTASH_GROUP)]
         while not self.stop.is_set():
             try:
-                out = subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout
-                total, seen = 0, False
-                for line in out.splitlines():
-                    cols = line.split()
-                    if len(cols) >= 6 and cols[0] == "logstash-vitalstream" and cols[5].isdigit():
-                        total += int(cols[5]); seen = True
-                if seen:
+                committed = admin.list_consumer_group_offsets(group, request_timeout=ADMIN_TIMEOUT)[
+                    LOGSTASH_GROUP].result(timeout=ADMIN_TIMEOUT).topic_partitions
+                tps = [TP(tp.topic, tp.partition) for tp in committed]
+                if tps:
+                    ends = admin.list_offsets({tp: OffsetSpec.latest() for tp in tps},
+                                              request_timeout=ADMIN_TIMEOUT)
+                    total = 0
+                    for tp in committed:
+                        end = ends[TP(tp.topic, tp.partition)].result(timeout=ADMIN_TIMEOUT).offset
+                        total += max(0, end - tp.offset) if tp.offset >= 0 else 0
                     self.logstash_lag.append(total)
             except Exception as exc:  # noqa: BLE001
                 self.errors.append(f"lag: {exc}")
-            self.stop.wait(5)
+            self.stop.wait(LAG_INTERVAL)
 
     def sinks(self):
         db = MongoClient(MONGO)["vitalstream"]
@@ -235,6 +250,7 @@ def main():
                         for q, v in sorted(per_query.items())},
         },
         "logstash_lag": summary(s.logstash_lag),
+        "lag_method": f"confluent-kafka AdminClient depuis l'hôte, toutes les {LAG_INTERVAL}s",
         "latency_s": {k: summary(v) for k, v in {**s.lat, **s.agg_latencies()}.items()},
         "containers": {n: {"cpu_pct_mean": round(statistics.mean(v["cpu"]), 1), "cpu_pct_max": round(max(v["cpu"]), 1),
                            "mem_mib_mean": round(statistics.mean(v["mem"])), "mem_mib_max": round(max(v["mem"]))}
