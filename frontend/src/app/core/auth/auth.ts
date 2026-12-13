@@ -2,13 +2,16 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, catchError, of, tap } from 'rxjs';
+import { environment } from '../../../environments/environment';
 
 export type Role = 'admin' | 'chief_physician' | 'operating_room_lead' | 'physician' | 'nurse';
 export interface User { id: string; email: string; full_name: string; role: Role; departments: string[]; patient_ids: string[]; active: boolean; created_at: string; }
 // Keep the API and UI on the same site so the HttpOnly SameSite=Lax session
 // cookie is sent when the app is opened on either localhost or 127.0.0.1.
+// Build docker (nginx) : environment.apiUrl = '/api', proxy du même origine.
+// Côté serveur (prérendu), une URL relative n'a pas d'origine : on garde l'URL absolue.
 export const API_URL = typeof window !== 'undefined'
-  ? `${window.location.protocol}//${window.location.hostname}:8000`
+  ? environment.apiUrl ?? `${window.location.protocol}//${window.location.hostname}:8000`
   : 'http://localhost:8000';
 
 @Injectable({ providedIn: 'root' })

@@ -1,4 +1,5 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { API_URL } from '../../core/auth/auth';
 
@@ -14,7 +15,7 @@ interface Alert {
   ts: string;
 }
 
-@Component({ selector: 'app-alerts', standalone: true, templateUrl: './alerts.html', styleUrl: './alerts.scss' })
+@Component({ selector: 'app-alerts', standalone: true, imports: [DecimalPipe], templateUrl: './alerts.html', styleUrl: './alerts.scss' })
 export class AlertsComponent {
   private readonly http = inject(HttpClient);
   private readonly cdr = inject(ChangeDetectorRef);
