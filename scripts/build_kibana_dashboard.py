@@ -26,7 +26,7 @@ DV_ALERTS = "9e597656-6f9a-448d-9c39-22b41722bc30"   # alerts-*
 DV_VITALS = "37d0e6d2-639d-4e6a-8339-fc8bac3a1f0f"   # vitals-agg-*
 DASHBOARD_ID = "vitalstream-decision"
 
-RED, ORANGE = "#BD271E", "#F5A700"
+RED, ORANGE = "#C62828", "#EF8F00"   # couleurs fixes : critique, avertissement
 # Heatmap : échelle de bleus (neutre), du plus clair au plus foncé, en % du maximum.
 HEAT_STOPS = [("#E6EFF8", 0), ("#B5CDE8", 20), ("#7FA8D6", 40), ("#4A7FBF", 60), ("#1D4E89", 80)]
 BLUE, GREY = "#6092C0", "#98A2B3"
