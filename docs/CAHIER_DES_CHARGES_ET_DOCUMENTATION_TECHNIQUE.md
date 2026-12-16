@@ -122,9 +122,9 @@ Les champs d’agrégat réels comprennent `avg_heart_rate`, `avg_spo2`, `avg_te
 
 ## 8. Frontend Angular
 
-Les routes sont `/dashboard`, `/patients`, `/alerts` et `/monitoring`, dans un layout partagé avec sidebar, en-tête et routeur. Les tableaux patients et alertes disposent de recherche et filtre ; Chart.js affiche les courbes. Les composants détruisent les graphiques à leur retrait et évitent leur création pendant le rendu serveur.
+Les routes sont `/dashboard`, `/patients`, `/alerts` et `/monitoring`, dans un layout partagé avec sidebar, en-tête et routeur. Les tableaux patients et alertes disposent de recherche et filtre ; `/admin/users` (administrateur) gère comptes et services. Aucune courbe n’est tracée dans Angular (la dépendance Chart.js n’est pas utilisée) : les séries temporelles sont consultables dans les dashboards Kibana.
 
-Les valeurs du frontend sont des fixtures locales statiques. Le dépôt ne définit ni API backend, ni client HTTP métier, ni état de chargement réseau : les écrans signalent donc le mode démonstration et ne déclarent pas les données comme des données hospitalières réelles. Les erreurs de services backend ne sont pas gérées car aucune connexion backend n’est implémentée.
+Les écrans lisent l’API FastAPI (session par cookie) : tableau de bord, patients, alertes et agrégats proviennent de MongoDB, filtrés par rôle côté serveur. Les erreurs d’API sont affichées dans un bandeau. L’interface est en français (libellés des mesures, gravités et services, dates et nombres en locale `fr-FR`, horodatages en UTC) et signale les valeurs hors seuils selon `config/thresholds.yaml`. Les écrans ne se rafraîchissent pas automatiquement. Les données restent synthétiques et sont présentées comme telles. Le rapport `docs/RAPPORT_AUDIT_2026-12.md` détaille l’état vérifié de chaque besoin.
 
 ## 9. Installation et exploitation
 
@@ -217,7 +217,7 @@ La collection `users` stocke `email` unique normalisé, `full_name`, `password_h
 | Rôle | Périmètre |
 |---|---|
 | `admin` | Supervision globale, gestion des comptes et services |
-| `chief_physician` | Patients, agrégats et alertes des services attribués |
+| `chief_physician` | Supervision clinique globale (tous services), sans accès à l’administration ; les services attribués sont ignorés pour la lecture |
 | `operating_room_lead` | Services attribués au bloc; aucune fiche de bloc n’existe dans les jeux actuels |
 | `physician` | Identifiants patients affectés et/ou services attribués |
 | `nurse` | Patients, mesures et alertes des services attribués |
