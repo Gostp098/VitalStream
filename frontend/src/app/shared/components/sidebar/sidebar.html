@@ -1,34 +1,40 @@
 <aside class="sidebar">
+  <a class="sidebar-brand" routerLink="/dashboard" aria-label="VitalStream, tableau de bord">
+    <app-logo [size]="38" tone="dark" tagline="Surveillance des constantes" />
+  </a>
 
-  <div class="sidebar-brand">
-    <div class="brand-icon">V</div>
-    <div>
-      <h2>VitalStream</h2>
-      <span>Hospital Intelligence</span>
-    </div>
-  </div>
-
-  <div class="sidebar-section">
-    <p class="section-title">MENU PRINCIPAL</p>
-
-    <nav>
-      @for (item of navigationItems(); track item.route) {
-        <a
-          [routerLink]="item.route"
-          routerLinkActive="active"
-          [routerLinkActiveOptions]="{ exact: true }"
-          class="nav-item"
-        >
-          <span class="nav-icon">{{ item.label.charAt(0) }}</span>
-          <span>{{ item.label }}</span>
-        </a>
-      }
-    </nav>
-  </div>
+  <nav class="sidebar-nav" aria-label="Navigation principale">
+    <p class="section-title">Menu principal</p>
+    @for (item of navigationItems(); track item.route) {
+      <a [routerLink]="item.route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="nav-item">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          @switch (item.icon) {
+            @case ('dashboard') {
+              <rect x="3" y="3" width="7.5" height="9" rx="1.8" /><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.8" />
+              <rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.8" /><rect x="3" y="15" width="7.5" height="6" rx="1.8" />
+            }
+            @case ('patients') {
+              <circle cx="9" cy="8" r="3.5" /><path d="M2.5 20.5c.8-3.7 3.4-5.7 6.5-5.7s5.7 2 6.5 5.7" />
+              <path d="M15.5 4.7a3.5 3.5 0 0 1 0 6.6M18 14.9c1.9.8 3.1 2.6 3.5 5.6" />
+            }
+            @case ('alerts') {
+              <path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.6 2H4.4z" /><path d="M10 21h4" />
+            }
+            @case ('monitoring') {
+              <path d="M3 12.5h4l2.6-7 4.8 14 2.6-7H21" />
+            }
+            @case ('users') {
+              <path d="M12 3l8 3v6c0 4.6-3.4 8.1-8 9-4.6-.9-8-4.4-8-9V6z" /><path d="M9 12.2l2.1 2.1L15.2 10" />
+            }
+          }
+        </svg>
+        <span class="label-full">{{ item.label }}</span><span class="label-short">{{ item.short }}</span>
+      </a>
+    }
+  </nav>
 
   <div class="sidebar-footer">
     <span class="status-indicator"></span>
-    <span>System Online</span>
+    <span>Environnement de démonstration<br><small>Données synthétiques</small></span>
   </div>
-
 </aside>

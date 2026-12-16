@@ -1,11 +1,12 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { LabelPipe } from '../../shared/pipes/label.pipe';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { API_URL, AuthService } from '../../core/auth/auth';
 
 interface Overview { role: string; departments: string[]; patients: number; open_alerts: number; critical_alerts: number; recent_alerts: Record<string, any>[]; }
-@Component({ selector: 'app-dashboard', standalone: true, imports:[RouterLink, DecimalPipe], templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
+@Component({ selector: 'app-dashboard', standalone: true, imports: [RouterLink, DecimalPipe, DatePipe, LabelPipe], templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
 export class DashboardComponent {
   private readonly http = inject(HttpClient);
   private readonly cdr = inject(ChangeDetectorRef);

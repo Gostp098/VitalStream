@@ -6,7 +6,7 @@
 .app-layout {
   display: flex;
   min-height: 100vh;
-  background: #f1f5f9;
+  background: var(--vs-bg);
 }
 
 .main-content {
@@ -18,16 +18,17 @@
 
 .page-content {
   flex: 1;
-  padding: 30px 32px;
-  overflow-x: hidden;
+  width: 100%;
+  max-width: 1400px;
+  padding: 28px 32px 40px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 860px) {
   .app-layout {
     flex-direction: column;
   }
 
   .page-content {
-    padding: 20px 16px;
+    padding: 18px 14px 32px;
   }
 }

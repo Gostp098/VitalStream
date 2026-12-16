@@ -1,3 +1,61 @@
-<section class="page-stack"><div class="page-intro"><div><p class="eyebrow">SOINS ET SUIVI</p><h2>Patients autorisés</h2><p>Fiches pseudonymisées et dernières agrégations du périmètre attribué.</p></div><span class="demo-badge">Données synthétiques</span></div>
-@if(error){<div class="notice"><strong>Erreur de chargement</strong><span>{{error}}</span></div>}<div class="summary-grid"><article class="summary-card"><span>Patients affichés</span><strong>{{filteredPatients.length}}</strong></article><article class="summary-card"><span>Services</span><strong>{{serviceCount}}</strong></article></div>
-<section class="panel"><div class="toolbar"><div><h3>Liste des patients</h3><p>Les valeurs affichées proviennent de MongoDB.</p></div><label class="search"><input aria-label="Rechercher un patient" placeholder="Identifiant ou service" [value]="searchTerm" (input)="searchTerm=$any($event.target).value"></label></div><div class="table-wrap"><table><thead><tr><th>Identifiant</th><th>Service</th><th>Âge</th><th>FC moyenne</th><th>SpO₂ moyenne</th><th>Température</th><th>Dernière fenêtre</th></tr></thead><tbody>@for(patient of filteredPatients;track patient.patient_id){<tr><td>{{patient.patient_id}}</td><td>{{patient.ward}}</td><td>{{patient.age}} ans</td><td>{{(patient.latest_vitals['avg_heart_rate'] | number:'1.0-1') ?? '—'}}</td><td>{{(patient.latest_vitals['avg_spo2'] | number:'1.0-1') ?? '—'}}</td><td>{{(patient.latest_vitals['avg_temperature'] | number:'1.1-1') ?? '—'}}</td><td>{{patient.latest_vitals['window_start'] ?? 'Aucune mesure'}}</td></tr>}@empty{<tr><td colspan="7">{{loading?'Chargement…':'Aucun patient dans votre périmètre.'}}</td></tr>}</tbody></table></div></section></section>
+<section class="page-stack">
+  <div class="page-intro">
+    <div>
+      <p class="eyebrow">Soins et suivi</p>
+      <h2>Patients autorisés</h2>
+      <p>Fiches pseudonymisées et dernière fenêtre d’agrégation Spark pour chaque patient de votre périmètre.</p>
+    </div>
+    <span class="demo-badge">Données synthétiques</span>
+  </div>
+
+  @if (error) {
+    <div class="notice is-error"><strong>Erreur de chargement</strong><span>{{ error }}</span></div>
+  }
+
+  <div class="summary-grid">
+    <article class="summary-card is-primary"><span>Patients du périmètre</span><strong>{{ total ?? patients.length | number }}</strong><small>{{ patients.length | number }} premiers chargés</small></article>
+    <article class="summary-card"><span>Affichés</span><strong>{{ filteredPatients.length | number }}</strong><small>Après recherche</small></article>
+    <article class="summary-card"><span>Services</span><strong>{{ serviceCount }}</strong><small>Représentés dans la liste</small></article>
+  </div>
+
+  <section class="panel">
+    <div class="toolbar">
+      <div>
+        <h3>Liste des patients</h3>
+        <p>Moyennes de la fenêtre la plus récente (1 ou 5 min).</p>
+      </div>
+      <div class="filters">
+        <input type="search" aria-label="Rechercher un patient" placeholder="Identifiant ou service…"
+               [value]="searchTerm" (input)="searchTerm = $any($event.target).value">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Patient</th><th>Service</th><th class="num">Âge</th><th class="num">FC moy.</th><th class="num">SpO₂ moy.</th><th class="num">Température</th><th class="num">TA syst.</th><th>Dernière fenêtre (UTC)</th></tr>
+        </thead>
+        <tbody>
+          @for (patient of filteredPatients; track patient.patient_id) {
+            <tr>
+              <td><strong>{{ patient.patient_id }}</strong><small>{{ patient.sex === 'F' ? 'Femme' : patient.sex === 'M' ? 'Homme' : '—' }}</small></td>
+              <td>{{ patient.ward | label: 'ward' }}</td>
+              <td class="num">{{ patient.age }} ans</td>
+              @if (patient.latest_vitals['window_start']) {
+                <td class="num" [class]="patient.latest_vitals['avg_heart_rate'] | vitalLevel: 'heart_rate'">{{ patient.latest_vitals['avg_heart_rate'] | number: '1.0-0' }}<span class="unit">bpm</span></td>
+                <td class="num" [class]="patient.latest_vitals['avg_spo2'] | vitalLevel: 'spo2'">{{ patient.latest_vitals['avg_spo2'] | number: '1.1-1' }}<span class="unit">%</span></td>
+                <td class="num" [class]="patient.latest_vitals['avg_temperature'] | vitalLevel: 'temperature'">{{ patient.latest_vitals['avg_temperature'] | number: '1.1-1' }}<span class="unit">°C</span></td>
+                <td class="num" [class]="patient.latest_vitals['avg_bp_sys'] | vitalLevel: 'bp_sys'">{{ patient.latest_vitals['avg_bp_sys'] | number: '1.0-0' }}<span class="unit">mmHg</span></td>
+                <td class="mono">{{ patient.latest_vitals['window_start'] | date: 'dd/MM/yyyy HH:mm' : 'UTC' }}</td>
+              } @else {
+                <td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
+                <td class="mono">Aucune mesure</td>
+              }
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="8">{{ loading ? 'Chargement…' : 'Aucun patient dans votre périmètre.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>

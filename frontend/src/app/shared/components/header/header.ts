@@ -30,5 +30,9 @@ export class HeaderComponent {
       : path.startsWith('/admin/users') ? 'Utilisateurs'
       : 'Tableau de bord';
   }
+  initials(name: string): string {
+    return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join("");
+  }
+
   logout(): void { this.auth.logout(); }
 }

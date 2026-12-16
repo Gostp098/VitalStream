@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { LabelPipe, label } from '../../shared/pipes/label.pipe';
 import { HttpClient } from '@angular/common/http';
 import { API_URL } from '../../core/auth/auth';
 
@@ -15,12 +16,12 @@ interface Alert {
   ts: string;
 }
 
-@Component({ selector: 'app-alerts', standalone: true, imports: [DecimalPipe], templateUrl: './alerts.html', styleUrl: './alerts.scss' })
+@Component({ selector: 'app-alerts', standalone: true, imports: [DecimalPipe, DatePipe, LabelPipe], templateUrl: './alerts.html', styleUrl: './alerts.scss' })
 export class AlertsComponent {
   private readonly http = inject(HttpClient);
   private readonly cdr = inject(ChangeDetectorRef);
   alerts: Alert[] = [];
-  severityFilter = 'All';
+  severityFilter = '';
   searchTerm = '';
   loading = true;
   error = '';
@@ -35,8 +36,8 @@ export class AlertsComponent {
   get filteredAlerts(): Alert[] {
     const query = this.searchTerm.toLowerCase().trim();
     return this.alerts.filter(alert =>
-      (this.severityFilter === 'All' || alert.severity === this.severityFilter) &&
-      (!query || `${alert.patient_id} ${alert.ward} ${alert.metric}`.toLowerCase().includes(query)),
+      (!this.severityFilter || alert.severity === this.severityFilter) &&
+      (!query || `${alert.patient_id} ${alert.ward} ${label('ward', alert.ward)} ${alert.metric} ${label('metric', alert.metric)}`.toLowerCase().includes(query)),
     );
   }
 

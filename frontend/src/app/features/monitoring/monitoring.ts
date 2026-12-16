@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { LabelPipe, VitalLevelPipe } from '../../shared/pipes/label.pipe';
 import { HttpClient } from '@angular/common/http';
 import { API_URL } from '../../core/auth/auth';
 
@@ -15,7 +16,7 @@ interface Vital {
   event_count: number;
 }
 
-@Component({ selector: 'app-monitoring', standalone: true, imports: [DecimalPipe], templateUrl: './monitoring.html', styleUrl: './monitoring.scss' })
+@Component({ selector: 'app-monitoring', standalone: true, imports: [DecimalPipe, DatePipe, LabelPipe, VitalLevelPipe], templateUrl: './monitoring.html', styleUrl: './monitoring.scss' })
 export class Monitoring {
   private readonly http = inject(HttpClient);
   private readonly cdr = inject(ChangeDetectorRef);
