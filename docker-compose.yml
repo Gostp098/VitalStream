@@ -137,6 +137,39 @@ services:
     cpus: 2
     mem_limit: 1536m
 
+  # Flux continu de mesures synthétiques vers vitals.raw (--duration 0 = infini).
+  # 10 patients x 1 mesure/s ≈ 10 événements/s ; réglable via SIM_PATIENTS et
+  # SIM_EPISODE_RATE dans .env. Arrêt : docker compose stop simulator.
+  simulator:
+    build: ./simulator
+    restart: unless-stopped
+    # tini transmet SIGTERM au processus Python (arrêt propre en moins de 1 s).
+    init: true
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    command:
+      - --kafka
+      - --kafka-server=kafka:29092
+      - --patients=${SIM_PATIENTS:-10}
+      - --interval=1
+      - --episode-rate=${SIM_EPISODE_RATE:-0.001}
+    healthcheck:
+      # Conteneur vivant et broker joignable (si le producteur échoue, le
+      # processus s'arrête et la politique de redémarrage le relance).
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('kafka', 29092), 3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    cpus: 0.5
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   kibana:
     image: docker.elastic.co/kibana/kibana:8.15.0
     restart: unless-stopped
