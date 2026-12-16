@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import random
 import threading
 import time
@@ -105,6 +106,7 @@ def wait_for(predicate, timeout: float, interval: float = 0.2):
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None)
     ap.add_argument("--timeout", type=float, default=90)
