@@ -168,6 +168,39 @@ spark = (
 )
 
 
+PROGRESS_COLLECTION = "pipeline_progress"
+PROGRESS_CAP_BYTES = 20 * 1024 * 1024   # collection plafonnée : ~ plusieurs jours de micro-batches
+
+
+def record_progress(progress):
+    """
+    Résumé d'un micro-batch dans MongoDB (page Monitoring de l'API).
+    Ne doit jamais interrompre le streaming : toute erreur est seulement journalisée.
+    """
+
+    try:
+        target = mongo_collection(PROGRESS_COLLECTION)
+        if not getattr(record_progress, "_ready", False):
+            database = target.database
+            if PROGRESS_COLLECTION not in database.list_collection_names():
+                database.create_collection(PROGRESS_COLLECTION, capped=True, size=PROGRESS_CAP_BYTES)
+            target.create_index("ts")
+            record_progress._ready = True
+        durations = dict(progress.durationMs or {})
+        target.insert_one({
+            "query": progress.name,
+            "batch_id": progress.batchId,
+            "ts": progress.timestamp,                      # ISO UTC, début du trigger
+            "num_input_rows": progress.numInputRows,
+            "input_rows_per_second": progress.inputRowsPerSecond,
+            "processed_rows_per_second": progress.processedRowsPerSecond,
+            "duration_ms": durations.get("triggerExecution"),
+            "add_batch_ms": durations.get("addBatch"),
+        })
+    except Exception as exc:  # noqa: BLE001
+        print(f"[STREAM_PROGRESS_STORE_ERROR] {exc}", flush=True)
+
+
 class QueryProgressLogger(StreamingQueryListener):
     """Emit per-query rates, watermark and sink timing for operations."""
 
@@ -179,6 +212,7 @@ class QueryProgressLogger(StreamingQueryListener):
 
     def onQueryProgress(self, event):
         print(f"[STREAM_PROGRESS] {event.progress.json}", flush=True)
+        record_progress(event.progress)
 
     def onQueryTerminated(self, event):
         print(
