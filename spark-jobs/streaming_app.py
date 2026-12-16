@@ -286,12 +286,12 @@ def mongo_and_kafka(collection, key_fields, topic, key_col):
     return _write
 
 
-def start_foreach(df, name, output_mode, trigger, writer):
+def start_foreach(df, name, output_mode, trigger, writer, checkpoint=None):
     return (
         df.writeStream
         .queryName(name)
         .outputMode(output_mode)
-        .option("checkpointLocation", f"{CHK}/{name}")
+        .option("checkpointLocation", f"{CHK}/{checkpoint or name}")
         .foreachBatch(writer)
         .trigger(processingTime=trigger)
         .start()
@@ -350,8 +350,15 @@ scenario_valid = col("v.scenario").isin(
 )
 bp_order_valid = col("v.bp_dia") < col("v.bp_sys")
 
+# from_json (mode PERMISSIVE) renvoie une structure aux champs nuls pour un
+# texte mal formé, et non null : on teste donc la syntaxe JSON séparément.
+json_object_valid = (
+    F.get_json_object(col("json"), "$").isNotNull()
+    & col("json").rlike(r"^\s*\{")
+)
+
 dlq_reason = (
-    when(col("v").isNull(), lit("invalid_json_or_event"))
+    when(col("v").isNull() | ~F.coalesce(json_object_valid, F.lit(False)), lit("invalid_json_or_event"))
     .when(~F.coalesce(required_fields_valid, F.lit(False)), lit("missing_or_invalid_required_field"))
     .when(~F.coalesce(timestamp_valid, F.lit(False)), lit("invalid_timestamp"))
     .when(~F.coalesce(measurements_valid, F.lit(False)), lit("measurement_out_of_range"))
@@ -879,7 +886,7 @@ def filter_alert_storm(key, pdf_iter, state):
     Filtre les alertes répétitives.
 
     Clé :
-        patient_id + metric + severity
+        patient_id + metric + severity + source
 
     Cooldown :
         300 secondes
@@ -945,10 +952,13 @@ def filter_alert_storm(key, pdf_iter, state):
 
 filtered_alerts = (
     parsed_alerts
+    # La source fait partie de la clé : une alerte Z-score ne doit pas masquer
+    # pendant 300 s une alerte de seuil de même gravité (et inversement).
     .groupBy(
         "patient_id",
         "metric",
-        "severity"
+        "severity",
+        "source"
     )
     .applyInPandasWithState(
         filter_alert_storm,
@@ -968,7 +978,9 @@ filtered_alerts = (
 # reçoivent exactement les mêmes alertes, calculées une fois par batch.
 q_alerts = start_foreach(
     filtered_alerts, "alerts", "append", ALERT_TRIGGER,
-    mongo_and_kafka("alerts", ["patient_id", "ts", "metric", "source"], "alerts", "patient_id")
+    mongo_and_kafka("alerts", ["patient_id", "ts", "metric", "source"], "alerts", "patient_id"),
+    # Nouvel état : la clé de groupement a changé (ajout de source).
+    checkpoint="alerts_storm_by_source",
 )
 
 
