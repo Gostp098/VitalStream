@@ -179,6 +179,7 @@ def main() -> int:
         # 4. Dépassement de seuil critique répété 4 fois (FC 140 > 130) -> 1 seule alerte après anti-rafale.
         t0_wall = time.time()
         crit_ts = now()
+        results["publication_alerte_critique_utc"] = iso(crit_ts)
         send(event(140, crit_ts))
         for _ in range(3):
             time.sleep(0.5)
