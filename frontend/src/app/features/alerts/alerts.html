@@ -1,60 +1,106 @@
 <section class="page-stack">
   <div class="page-intro">
     <div>
-      <p class="eyebrow">Centre de notifications</p>
+      <p class="eyebrow">Traitement des alertes</p>
       <h2>Alertes</h2>
-      <p>Alertes détectées par Spark (seuils et Z-score), filtrées par l’anti-rafale et limitées à votre périmètre.</p>
+      <p>Toutes les alertes de votre périmètre, filtrées et triées par le serveur. Les compteurs portent sur l’ensemble du filtre, pas sur la page affichée.</p>
     </div>
     <span class="demo-badge">Flux synthétique</span>
   </div>
 
-  @if (error) {
-    <div class="notice is-error"><strong>Erreur API</strong><span>{{ error }}</span></div>
+  @if (error()) {
+    <div class="notice is-error"><strong>Erreur API</strong><span>{{ error() }}</span></div>
   }
 
   <div class="summary-grid">
-    <article class="summary-card is-critical"><span>Critiques</span><strong class="text-critical">{{ count('CRITICAL') | number }}</strong><small>Dans les {{ alerts.length }} plus récentes</small></article>
-    <article class="summary-card is-warning"><span>Avertissements</span><strong class="text-warning">{{ count('WARNING') | number }}</strong><small>Dans les {{ alerts.length }} plus récentes</small></article>
-    <article class="summary-card is-primary"><span>Affichées</span><strong>{{ filteredAlerts.length | number }}</strong><small>Après recherche et filtre</small></article>
+    <button type="button" class="summary-card is-critical as-button" [class.active]="filters().severity === 'CRITICAL'"
+            (click)="setFilter('severity', filters().severity === 'CRITICAL' ? '' : 'CRITICAL')">
+      <span>Critiques</span><strong class="text-critical">{{ (page()?.counts?.CRITICAL ?? 0) | number }}</strong>
+      <small>Sur le filtre courant · cliquer pour filtrer</small>
+    </button>
+    <button type="button" class="summary-card is-warning as-button" [class.active]="filters().severity === 'WARNING'"
+            (click)="setFilter('severity', filters().severity === 'WARNING' ? '' : 'WARNING')">
+      <span>Avertissements</span><strong class="text-warning">{{ (page()?.counts?.WARNING ?? 0) | number }}</strong>
+      <small>Sur le filtre courant · cliquer pour filtrer</small>
+    </button>
+    <article class="summary-card is-primary">
+      <span>Résultats</span><strong>{{ (page()?.total ?? 0) | number }}</strong>
+      <small>Page {{ page()?.page ?? 1 }} sur {{ page()?.pages ?? 1 }}</small>
+    </article>
   </div>
 
   <section class="panel">
-    <div class="toolbar">
-      <div>
-        <h3>Flux des alertes</h3>
-        <p>{{ loading ? 'Chargement…' : 'Les plus récentes en premier' }}</p>
-      </div>
-      <div class="filters">
-        <input type="search" aria-label="Rechercher une alerte" placeholder="Patient, service, mesure…"
-               [value]="searchTerm" (input)="searchTerm = $any($event.target).value">
-        <select aria-label="Filtrer par gravité" [value]="severityFilter" (change)="severityFilter = $any($event.target).value">
-          <option value="">Toutes gravités</option>
-          <option value="CRITICAL">Critiques</option>
-          <option value="WARNING">Avertissements</option>
+    <div class="filters alert-filters" role="group" aria-label="Filtres des alertes">
+      <label>Gravité
+        <select [value]="filters().severity" (change)="setFilter('severity', $any($event.target).value)">
+          <option value="">Toutes</option><option value="CRITICAL">Critique</option><option value="WARNING">Avertissement</option>
         </select>
-      </div>
+      </label>
+      <label>Service
+        <select [value]="filters().ward" (change)="setFilter('ward', $any($event.target).value)">
+          <option value="">Tous</option>
+          @for (w of facets().ward; track w) { <option [value]="w">{{ w | label: 'ward' }}</option> }
+        </select>
+      </label>
+      <label>Constante
+        <select [value]="filters().metric" (change)="setFilter('metric', $any($event.target).value)">
+          <option value="">Toutes</option>
+          @for (m of facets().metric; track m) { <option [value]="m">{{ m | label: 'metric' }}</option> }
+        </select>
+      </label>
+      <label>Méthode
+        <select [value]="filters().source" (change)="setFilter('source', $any($event.target).value)">
+          <option value="">Toutes</option><option value="rule">Seuil</option><option value="zscore">Z-score</option>
+        </select>
+      </label>
+      <label>Période
+        <select [value]="filters().hours" (change)="setFilter('hours', $any($event.target).value)">
+          @for (p of periods; track p.value) { <option [value]="p.value">{{ p.label }}</option> }
+        </select>
+      </label>
+      <label>Patient
+        <input type="search" placeholder="P-0001…" [value]="filters().patient" (input)="onPatient($any($event.target).value)">
+      </label>
+      <button type="button" class="btn btn-ghost" (click)="reset()">Réinitialiser</button>
     </div>
-    <div class="table-wrap">
+
+    <div class="table-wrap" [class.is-loading]="loading()">
       <table>
         <thead>
-          <tr><th>Gravité</th><th>Patient</th><th>Mesure</th><th class="num">Valeur</th><th>Horodatage (UTC)</th><th>Service</th><th>Détection</th></tr>
+          <tr>
+            <th [attr.aria-sort]="ariaSort('severity')"><button type="button" class="th-sort" (click)="sortBy('severity')">Gravité</button></th>
+            <th [attr.aria-sort]="ariaSort('patient_id')"><button type="button" class="th-sort" (click)="sortBy('patient_id')">Patient</button></th>
+            <th [attr.aria-sort]="ariaSort('metric')"><button type="button" class="th-sort" (click)="sortBy('metric')">Constante</button></th>
+            <th class="num" [attr.aria-sort]="ariaSort('value')"><button type="button" class="th-sort" (click)="sortBy('value')">Valeur</button></th>
+            <th [attr.aria-sort]="ariaSort('ts')"><button type="button" class="th-sort" (click)="sortBy('ts')">Horodatage (UTC)</button></th>
+            <th [attr.aria-sort]="ariaSort('ward')"><button type="button" class="th-sort" (click)="sortBy('ward')">Service</button></th>
+            <th [attr.aria-sort]="ariaSort('source')"><button type="button" class="th-sort" (click)="sortBy('source')">Méthode</button></th>
+          </tr>
         </thead>
         <tbody>
-          @for (alert of filteredAlerts; track alert.patient_id + alert.ts + alert.metric + alert.source) {
+          @for (a of page()?.items ?? []; track a.patient_id + a.ts + a.metric + a.source) {
             <tr>
-              <td><span class="status-pill" [class.critical]="alert.severity === 'CRITICAL'" [class.warning]="alert.severity === 'WARNING'">{{ alert.severity | label: 'severity' }}</span></td>
-              <td><strong>{{ alert.patient_id }}</strong></td>
-              <td>{{ alert.metric | label: 'metric' }}</td>
-              <td class="num">{{ alert.value | number: '1.0-1' }}<span class="unit">{{ alert.metric | label: 'unit' }}</span></td>
-              <td class="mono">{{ alert.ts | date: 'dd/MM/yyyy HH:mm:ss' : 'UTC' }}</td>
-              <td>{{ alert.ward | label: 'ward' }}</td>
-              <td><span class="tag">{{ alert.source | label: 'source' }}</span></td>
+              <td><span class="status-pill" [class.critical]="a.severity === 'CRITICAL'" [class.warning]="a.severity === 'WARNING'">{{ a.severity | label: 'severity' }}</span></td>
+              <td><a [routerLink]="['/patients', a.patient_id]"><strong>{{ a.patient_id }}</strong></a></td>
+              <td>{{ a.metric | label: 'metric' }}</td>
+              <td class="num">{{ a.value | number: '1.0-1' }}<span class="unit">{{ a.metric | label: 'unit' }}</span></td>
+              <td class="mono">{{ a.ts | date: 'dd/MM/yyyy HH:mm:ss' : 'UTC' }}</td>
+              <td>{{ a.ward | label: 'ward' }}</td>
+              <td><span class="tag">{{ a.source | label: 'source' }}</span></td>
             </tr>
           } @empty {
-            <tr><td class="empty" colspan="7">{{ loading ? 'Chargement…' : 'Aucune alerte ne correspond.' }}</td></tr>
+            <tr><td class="empty" colspan="7">{{ loading() ? 'Chargement…' : 'Aucune alerte ne correspond à ces filtres.' }}</td></tr>
           }
         </tbody>
       </table>
     </div>
+
+    <nav class="pager" aria-label="Pagination">
+      <button type="button" class="btn btn-ghost" [disabled]="(page()?.page ?? 1) <= 1" (click)="goTo(1)">« Première</button>
+      <button type="button" class="btn btn-ghost" [disabled]="(page()?.page ?? 1) <= 1" (click)="goTo((page()?.page ?? 1) - 1)">‹ Précédente</button>
+      <span>Page {{ page()?.page ?? 1 }} / {{ page()?.pages ?? 1 }} · {{ size }} par page</span>
+      <button type="button" class="btn btn-ghost" [disabled]="(page()?.page ?? 1) >= (page()?.pages ?? 1)" (click)="goTo((page()?.page ?? 1) + 1)">Suivante ›</button>
+      <button type="button" class="btn btn-ghost" [disabled]="(page()?.page ?? 1) >= (page()?.pages ?? 1)" (click)="goTo(page()?.pages ?? 1)">Dernière »</button>
+    </nav>
   </section>
 </section>

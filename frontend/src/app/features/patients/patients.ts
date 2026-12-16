@@ -1,38 +1,51 @@
-import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { API_URL } from '../../core/auth/auth';
-import { LabelPipe, VitalLevelPipe, label } from '../../shared/pipes/label.pipe';
+import { Router, RouterLink } from '@angular/router';
+import { Subject, debounceTime } from 'rxjs';
+import { ApiService, Page, PatientRow } from '../../core/services/api';
+import { LabelPipe } from '../../shared/pipes/label.pipe';
+import { ago } from '../../shared/charts/colors';
 
-interface Patient { patient_id: string; ward: string; age: number; sex: string; latest_vitals: Record<string, number | string | null>; }
+export const RISK_LABELS: Record<string, string> = { high: 'Élevé', moderate: 'Modéré', low: 'Faible' };
 
-@Component({ selector: 'app-patients', standalone: true, imports: [DecimalPipe, DatePipe, LabelPipe, VitalLevelPipe], templateUrl: './patients.html', styleUrl: './patients.scss' })
+/** Trouver un patient et ouvrir son dossier. Les constantes sont dans la fiche patient. */
+@Component({
+  selector: 'app-patients', standalone: true,
+  imports: [DecimalPipe, DatePipe, LabelPipe, RouterLink],
+  templateUrl: './patients.html', styleUrl: './patients.scss',
+})
 export class Patients {
-  private readonly http = inject(HttpClient);
-  private readonly cdr = inject(ChangeDetectorRef);
-  patients: Patient[] = [];
-  total: number | null = null;
-  searchTerm = '';
-  loading = true;
-  error = '';
+  private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
+  private readonly search$ = new Subject<string>();
+
+  readonly page = signal<Page<PatientRow> | null>(null);
+  readonly loading = signal(true);
+  readonly error = signal('');
+  readonly q = signal('');
+  readonly ward = signal('');
+  readonly risk = signal('');
+  readonly pageNumber = signal(1);
+  readonly wards = ['cardiologie', 'reanimation', 'urgences', 'pediatrie', 'medecine_generale', 'bloc_operatoire'];
+  readonly riskLabels = RISK_LABELS;
+  readonly ago = ago;
 
   constructor() {
-    this.http.get<Patient[]>(`${API_URL}/patients`, { withCredentials: true }).subscribe({
-      next: rows => { this.patients = rows; this.loading = false; this.cdr.markForCheck(); },
-      error: e => { this.error = e.error?.detail || 'Chargement impossible'; this.loading = false; this.cdr.markForCheck(); },
-    });
-    // Total du périmètre (la liste est limitée par l'API aux premiers patients).
-    this.http.get<{ patients: number }>(`${API_URL}/dashboard/overview`, { withCredentials: true }).subscribe({
-      next: o => { this.total = o.patients; this.cdr.markForCheck(); },
-    });
+    this.search$.pipe(debounceTime(300)).subscribe(v => { this.q.set(v); this.pageNumber.set(1); this.load(); });
+    this.load();
   }
 
-  get filteredPatients(): Patient[] {
-    const q = this.searchTerm.trim().toLowerCase();
-    return this.patients.filter(p => !q || `${p.patient_id} ${p.ward} ${label('ward', p.ward)}`.toLowerCase().includes(q));
-  }
+  onSearch(value: string): void { this.search$.next(value.trim()); }
+  setWard(value: string): void { this.ward.set(value); this.pageNumber.set(1); this.load(); }
+  setRisk(value: string): void { this.risk.set(value); this.pageNumber.set(1); this.load(); }
+  goTo(n: number): void { this.pageNumber.set(Math.min(Math.max(1, n), this.page()?.pages ?? 1)); this.load(); }
+  open(id: string): void { void this.router.navigate(['/patients', id]); }
 
-  get serviceCount(): number {
-    return new Set(this.patients.map(p => p.ward)).size;
+  private load(): void {
+    this.loading.set(true);
+    this.api.patients({ q: this.q(), ward: this.ward(), risk: this.risk(), page: this.pageNumber(), size: 25 }).subscribe({
+      next: p => { this.page.set(p); this.loading.set(false); this.error.set(''); },
+      error: e => { this.error.set(e.error?.detail || 'Chargement impossible'); this.loading.set(false); },
+    });
   }
 }

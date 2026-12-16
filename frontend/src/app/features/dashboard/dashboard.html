@@ -1,67 +1,73 @@
 <section class="page-stack">
   <div class="page-intro">
     <div>
-      <p class="eyebrow">Surveillance synthétique · {{ scopeLabel }}</p>
-      <h2>Vue d’ensemble</h2>
-      <p>Indicateurs calculés à partir des données MongoDB visibles selon votre rôle.</p>
+      <p class="eyebrow">Synthèse · {{ scopeLabel }}</p>
+      <h2>Tableau de bord</h2>
+      <p>L’essentiel pour décider : compteurs sur toute la période, tendance des dernières 24 h, patients à voir en priorité.</p>
     </div>
     <span class="demo-badge">Données de simulation</span>
   </div>
 
-  @if (loading) { <div class="panel">Chargement des données…</div> }
-  @if (error) {
-    <div class="notice is-error"><strong>API indisponible</strong><span>{{ error }}</span></div>
+  @if (error()) {
+    <div class="notice is-error"><strong>API indisponible</strong><span>{{ error() }}</span></div>
   }
 
-  @if (overview; as data) {
+  @if (summary(); as s) {
     <div class="summary-grid">
-      <article class="summary-card is-primary">
-        <span>Patients dans le périmètre</span>
-        <strong>{{ data.patients | number }}</strong>
-        <small>Fiches synthétiques pseudonymisées</small>
-      </article>
-      <article class="summary-card is-warning">
-        <span>Alertes ouvertes</span>
-        <strong>{{ data.open_alerts | number }}</strong>
-        <small>Persistées par Spark dans MongoDB</small>
-      </article>
       <article class="summary-card is-critical">
         <span>Alertes critiques</span>
-        <strong class="text-critical">{{ data.critical_alerts | number }}</strong>
-        <small>À examiner en priorité</small>
+        <strong class="text-critical">{{ s.critical | number }}</strong>
+        <small>Toute la période, votre périmètre</small>
+      </article>
+      <article class="summary-card is-warning">
+        <span>Avertissements</span>
+        <strong class="text-warning">{{ s.warning | number }}</strong>
+        <small>Toute la période, votre périmètre</small>
+      </article>
+      <article class="summary-card is-critical">
+        <span>Patients à risque</span>
+        <strong>{{ s.patients_at_risk | number }}</strong>
+        <small>Au moins une alerte critique · sur {{ s.patients_in_scope | number }} patients</small>
+      </article>
+      <article class="summary-card is-primary">
+        <span>Dernière donnée reçue</span>
+        <strong>{{ s.last_data_ts ? (s.last_data_ts | date: 'HH:mm' : 'UTC') : '—' }}</strong>
+        <small>{{ ago(s.last_data_ts) }} · UTC</small>
       </article>
     </div>
-
-    <section class="panel">
-      <div class="toolbar">
-        <div>
-          <h3>Alertes récentes</h3>
-          <p>Cinq derniers événements de votre périmètre.</p>
-        </div>
-        <a routerLink="/alerts">Voir toutes les alertes →</a>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Gravité</th><th>Patient</th><th>Mesure</th><th class="num">Valeur</th><th>Horodatage (UTC)</th><th>Service</th><th>Détection</th></tr>
-          </thead>
-          <tbody>
-            @for (alert of data.recent_alerts; track alert['patient_id'] + alert['ts'] + alert['metric'] + alert['source']) {
-              <tr>
-                <td><span class="status-pill" [class.critical]="alert['severity'] === 'CRITICAL'" [class.warning]="alert['severity'] === 'WARNING'">{{ alert['severity'] | label: 'severity' }}</span></td>
-                <td><strong>{{ alert['patient_id'] }}</strong></td>
-                <td>{{ alert['metric'] | label: 'metric' }}</td>
-                <td class="num">{{ alert['value'] | number: '1.0-1' }}<span class="unit">{{ alert['metric'] | label: 'unit' }}</span></td>
-                <td class="mono">{{ alert['ts'] | date: 'dd/MM/yyyy HH:mm:ss' : 'UTC' }}</td>
-                <td>{{ alert['ward'] | label: 'ward' }}</td>
-                <td><span class="tag">{{ alert['source'] | label: 'source' }}</span></td>
-              </tr>
-            } @empty {
-              <tr><td class="empty" colspan="7">Aucune alerte dans ce périmètre.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
+  } @else if (loading()) {
+    <div class="panel">Chargement des indicateurs…</div>
   }
+
+  <div class="dash-grid">
+    <section class="panel">
+      <div class="toolbar"><div><h3>Y a-t-il un pic en cours ?</h3><p>Alertes par heure et par gravité, dernières 24 h.</p></div></div>
+      <app-chart [config]="timeChart()" [height]="280" label="Alertes par heure et par gravité" />
+    </section>
+    <section class="panel">
+      <div class="toolbar"><div><h3>Quel service est le plus touché ?</h3><p>Toute la période, trié par volume.</p></div></div>
+      <app-chart [config]="wardChart()" [height]="280" label="Alertes par service" />
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="toolbar">
+      <div><h3>Qui examiner en premier ?</h3><p>Top 5 : alertes critiques des dernières 24 h, puis total.</p></div>
+      <a routerLink="/patients">Tous les patients →</a>
+    </div>
+    <ol class="top-list">
+      @for (p of top(); track p.patient_id; let i = $index) {
+        <li>
+          <span class="rank">{{ i + 1 }}</span>
+          <a class="who" [routerLink]="['/patients', p.patient_id]"><strong>{{ p.patient_id }}</strong><small>{{ p.ward | label: 'ward' }} · {{ p.age }} ans</small></a>
+          <span class="status-pill" [class.critical]="p.risk === 'high'" [class.warning]="p.risk === 'moderate'">{{ p.critical_recent }} critique(s) en 24 h</span>
+          <span class="muted">{{ p.critical | number }} critiques · {{ p.total | number }} alertes au total</span>
+          <span class="muted">Dernière : {{ p.last_metric | label: 'metric' }} {{ p.last_value | number: '1.0-1' }}{{ p.last_metric | label: 'unit' }}, {{ ago(p.last_ts) }}</span>
+          <a class="go" [routerLink]="['/patients', p.patient_id]" [attr.aria-label]="'Ouvrir la fiche ' + p.patient_id">Fiche →</a>
+        </li>
+      } @empty {
+        <li class="empty">{{ loading() ? 'Chargement…' : 'Aucun patient en alerte dans votre périmètre.' }}</li>
+      }
+    </ol>
+  </section>
 </section>

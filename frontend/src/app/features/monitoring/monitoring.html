@@ -1,58 +1,103 @@
 <section class="page-stack">
   <div class="page-intro">
     <div>
-      <p class="eyebrow">Télémétrie</p>
-      <h2>Monitoring</h2>
-      <p>Agrégats Spark par patient et par fenêtre glissante (1 et 5 minutes), dans votre périmètre d’accès.</p>
+      <p class="eyebrow">Exploitation</p>
+      <h2>Monitoring du pipeline</h2>
+      <p>Le flux de données suit-il ? Simulateur → Kafka → Spark → MongoDB / Kafka → Logstash → Elasticsearch. Actualisé toutes les 30 s.</p>
     </div>
-    <span class="demo-badge">Mesures synthétiques</span>
+    <button type="button" class="btn btn-ghost" (click)="refresh()">Actualiser</button>
   </div>
 
-  @if (error) {
-    <div class="notice is-error"><strong>Erreur API</strong><span>{{ error }}</span></div>
+  @if (error()) {
+    <div class="notice is-error"><strong>Santé indisponible</strong><span>{{ error() }}</span></div>
   }
 
-  <div class="summary-grid">
-    <article class="summary-card is-primary"><span>Fenêtres chargées</span><strong>{{ vitals.length | number }}</strong><small>Les plus récentes</small></article>
-    <article class="summary-card"><span>Patients observés</span><strong>{{ patientCount | number }}</strong><small>Dans ces fenêtres</small></article>
-    <article class="summary-card"><span>Dernière fenêtre</span><strong>{{ (vitals[0]?.window_start | date: 'HH:mm' : 'UTC') ?? '—' }}</strong><small>{{ (vitals[0]?.window_start | date: 'dd/MM/yyyy' : 'UTC') ?? 'Aucune donnée' }} · UTC</small></article>
-  </div>
-
-  <section class="panel">
-    <div class="toolbar">
-      <div>
-        <h3>Constantes agrégées</h3>
-        <p>{{ loading ? 'Chargement…' : 'Moyennes par fenêtre, calculées par Spark Structured Streaming' }}</p>
-      </div>
+  @if (health(); as h) {
+    <div class="summary-grid">
+      <article class="summary-card" [class.is-primary]="lastMinute() > 0" [class.is-critical]="lastMinute() === 0">
+        <span>Débit entrant</span><strong>{{ lastMinute() | number }}</strong><small>événements lus la dernière minute complète</small>
+      </article>
+      <article class="summary-card" [class.is-primary]="totalLag() < 1000" [class.is-warning]="totalLag() >= 1000">
+        <span>Retard Logstash</span><strong>{{ h.kafka.logstash_lag ? (totalLag() | number) : '—' }}</strong>
+        <small>messages Kafka pas encore indexés</small>
+      </article>
+      <article class="summary-card is-warning">
+        <span>File des rejets (DLQ)</span><strong>{{ h.kafka.dlq_total ?? '—' }}</strong><small>messages invalides conservés 30 jours</small>
+      </article>
+      <article class="summary-card is-primary">
+        <span>Dernière fenêtre reçue</span><strong>{{ h.last_window_start ? (h.last_window_start | date: 'HH:mm' : 'UTC') : '—' }}</strong>
+        <small>{{ ago(h.last_window_start) }} · UTC</small>
+      </article>
     </div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Début de fenêtre (UTC)</th><th>Durée</th><th>Patient</th><th>Service</th><th class="num">FC moy.</th><th class="num">SpO₂ moy.</th><th class="num">Température</th><th class="num">TA syst.</th><th class="num">Mesures</th></tr>
-        </thead>
-        <tbody>
-          @for (row of vitals; track row.patient_id + row.window_start + row.window_size) {
-            <tr>
-              <td class="mono">{{ row.window_start | date: 'dd/MM/yyyy HH:mm:ss' : 'UTC' }}</td>
-              <td><span class="tag">{{ row.window_size | label: 'window' }}</span></td>
-              <td><strong>{{ row.patient_id }}</strong></td>
-              <td>{{ row.ward | label: 'ward' }}</td>
-              <td class="num" [class]="row.avg_heart_rate | vitalLevel: 'heart_rate'">{{ row.avg_heart_rate | number: '1.0-0' }}<span class="unit">bpm</span></td>
-              <td class="num" [class]="row.avg_spo2 | vitalLevel: 'spo2'">{{ row.avg_spo2 | number: '1.1-1' }}<span class="unit">%</span></td>
-              <td class="num" [class]="row.avg_temperature | vitalLevel: 'temperature'">{{ row.avg_temperature | number: '1.1-1' }}<span class="unit">°C</span></td>
-              <td class="num" [class]="row.avg_bp_sys | vitalLevel: 'bp_sys'">{{ row.avg_bp_sys | number: '1.0-0' }}<span class="unit">mmHg</span></td>
-              <td class="num">{{ row.event_count }}</td>
-            </tr>
-          } @empty {
-            <tr><td class="empty" colspan="9">{{ loading ? 'Chargement…' : 'Aucune fenêtre d’agrégation dans ce périmètre.' }}</td></tr>
+
+    <section class="panel">
+      <div class="toolbar"><div><h3>Les services répondent-ils ?</h3><p>{{ upCount() }} / {{ serviceOrder.length }} opérationnels · vérifié {{ ago(h.checked_at) }}</p></div></div>
+      <ul class="services">
+        @for (key of serviceOrder; track key) {
+          @if (h.services[key]; as s) {
+            <li [class.down]="s.status === 'down'">
+              <span class="status-pill" [class.ok]="s.status === 'up'" [class.critical]="s.status === 'down'">{{ s.status === 'up' ? 'Opérationnel' : 'En panne' }}</span>
+              <strong>{{ serviceLabels[key] }}</strong>
+              <small>{{ s.detail }}{{ s.response_ms !== undefined ? ' · ' + s.response_ms + ' ms' : '' }}</small>
+            </li>
           }
-        </tbody>
-      </table>
-    </div>
-  </section>
+        }
+      </ul>
+    </section>
 
-  <div class="notice">
-    <strong>Limite fonctionnelle</strong>
-    <span>MongoDB conserve des agrégats par fenêtre et par patient, pas les séries brutes à la seconde. Les courbes détaillées sont disponibles dans Kibana.</span>
-  </div>
+    <div class="mon-grid">
+      <section class="panel">
+        <div class="toolbar"><div><h3>Combien d’événements entrent ?</h3><p>Lignes lues dans vitals.raw par minute, 60 dernières minutes.</p></div></div>
+        <app-chart [config]="rateChart()" [height]="240" label="Débit d'événements par minute" />
+      </section>
+      <section class="panel">
+        <div class="toolbar"><div><h3>Spark tient-il le rythme ?</h3><p>Durée des micro-batches par requête (15 dernières minutes). Déclencheurs : 2 s (alertes), 10 s (agrégats).</p></div></div>
+        <app-chart [config]="batchChart()" [height]="240" label="Durée des micro-batches Spark" />
+      </section>
+    </div>
+
+    <div class="mon-grid">
+      <section class="panel">
+        <div class="toolbar"><div><h3>Détail des requêtes Spark</h3></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Requête</th><th class="num">Lots (15 min)</th><th class="num">Moyenne</th><th class="num">Max</th><th class="num">Dernier</th><th>Dernier lot</th></tr></thead>
+            <tbody>
+              @for (q of h.queries | keyvalue; track q.key) {
+                <tr>
+                  <td>{{ queryLabels[q.key] ?? q.key }}</td>
+                  <td class="num">{{ q.value.batches_15min }}</td>
+                  <td class="num">{{ q.value.avg_duration_ms / 1000 | number: '1.1-1' }} s</td>
+                  <td class="num">{{ q.value.max_duration_ms / 1000 | number: '1.1-1' }} s</td>
+                  <td class="num">{{ q.value.last_duration_ms / 1000 | number: '1.1-1' }} s</td>
+                  <td class="mono">{{ ago(q.value.last_ts) }}</td>
+                </tr>
+              } @empty {
+                <tr><td class="empty" colspan="6">Aucun micro-batch depuis 15 minutes : Spark est-il démarré ?</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="toolbar"><div><h3>Pourquoi des messages sont-ils rejetés ?</h3>
+          <p>Motifs sur les {{ h.kafka.dlq_sample ?? 0 }} derniers messages de vitals.dlq.</p></div></div>
+        @if (h.kafka.error) {
+          <div class="notice is-error"><strong>Kafka injoignable</strong><span>{{ h.kafka.error }}</span></div>
+        }
+        <ul class="reasons">
+          @for (r of dlqReasons(); track r.reason) {
+            <li><span>{{ r.label }}</span><span class="bar"><span [style.width.%]="100 * r.n / dlqReasons()[0].n"></span></span><strong>{{ r.n }}</strong></li>
+          } @empty {
+            <li class="empty">Aucun rejet.</li>
+          }
+        </ul>
+        @if (h.kafka.logstash_lag; as lag) {
+          <p class="lag">Retard par topic : alerts {{ lag['alerts'] }} · vitals.agg {{ lag['vitals.agg'] }}</p>
+        }
+      </section>
+    </div>
+  } @else if (!error()) {
+    <div class="panel">Interrogation des services…</div>
+  }
 </section>

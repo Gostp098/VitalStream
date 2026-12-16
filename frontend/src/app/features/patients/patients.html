@@ -1,61 +1,65 @@
 <section class="page-stack">
   <div class="page-intro">
     <div>
-      <p class="eyebrow">Soins et suivi</p>
-      <h2>Patients autorisés</h2>
-      <p>Fiches pseudonymisées et dernière fenêtre d’agrégation Spark pour chaque patient de votre périmètre.</p>
+      <p class="eyebrow">Dossiers patients</p>
+      <h2>Patients</h2>
+      <p>Retrouvez un patient de votre périmètre ; les patients en alerte apparaissent en premier. Cliquez sur une ligne pour ouvrir sa fiche et ses courbes.</p>
     </div>
     <span class="demo-badge">Données synthétiques</span>
   </div>
 
-  @if (error) {
-    <div class="notice is-error"><strong>Erreur de chargement</strong><span>{{ error }}</span></div>
+  @if (error()) {
+    <div class="notice is-error"><strong>Erreur de chargement</strong><span>{{ error() }}</span></div>
   }
 
-  <div class="summary-grid">
-    <article class="summary-card is-primary"><span>Patients du périmètre</span><strong>{{ total ?? patients.length | number }}</strong><small>{{ patients.length | number }} premiers chargés</small></article>
-    <article class="summary-card"><span>Affichés</span><strong>{{ filteredPatients.length | number }}</strong><small>Après recherche</small></article>
-    <article class="summary-card"><span>Services</span><strong>{{ serviceCount }}</strong><small>Représentés dans la liste</small></article>
-  </div>
-
   <section class="panel">
-    <div class="toolbar">
-      <div>
-        <h3>Liste des patients</h3>
-        <p>Moyennes de la fenêtre la plus récente (1 ou 5 min).</p>
-      </div>
-      <div class="filters">
-        <input type="search" aria-label="Rechercher un patient" placeholder="Identifiant ou service…"
-               [value]="searchTerm" (input)="searchTerm = $any($event.target).value">
-      </div>
+    <div class="filters patient-filters" role="group" aria-label="Recherche de patients">
+      <label>Recherche
+        <input type="search" placeholder="Identifiant (ex. P-0001)" (input)="onSearch($any($event.target).value)">
+      </label>
+      <label>Service
+        <select [value]="ward()" (change)="setWard($any($event.target).value)">
+          <option value="">Tous</option>
+          @for (w of wards; track w) { <option [value]="w">{{ w | label: 'ward' }}</option> }
+        </select>
+      </label>
+      <label>Niveau de risque
+        <select [value]="risk()" (change)="setRisk($any($event.target).value)">
+          <option value="">Tous</option><option value="high">Élevé</option><option value="moderate">Modéré</option><option value="low">Faible</option>
+        </select>
+      </label>
+      <p class="result-count">{{ (page()?.total ?? 0) | number }} patient(s)</p>
     </div>
-    <div class="table-wrap">
+
+    <div class="table-wrap" [class.is-loading]="loading()">
       <table>
         <thead>
-          <tr><th>Patient</th><th>Service</th><th class="num">Âge</th><th class="num">FC moy.</th><th class="num">SpO₂ moy.</th><th class="num">Température</th><th class="num">TA syst.</th><th>Dernière fenêtre (UTC)</th></tr>
+          <tr><th>Patient</th><th>Service</th><th class="num">Âge</th><th class="num">Alertes</th><th class="num">Critiques</th><th>Niveau de risque</th><th>Dernière alerte</th></tr>
         </thead>
         <tbody>
-          @for (patient of filteredPatients; track patient.patient_id) {
-            <tr>
-              <td><strong>{{ patient.patient_id }}</strong><small>{{ patient.sex === 'F' ? 'Femme' : patient.sex === 'M' ? 'Homme' : '—' }}</small></td>
-              <td>{{ patient.ward | label: 'ward' }}</td>
-              <td class="num">{{ patient.age }} ans</td>
-              @if (patient.latest_vitals['window_start']) {
-                <td class="num" [class]="patient.latest_vitals['avg_heart_rate'] | vitalLevel: 'heart_rate'">{{ patient.latest_vitals['avg_heart_rate'] | number: '1.0-0' }}<span class="unit">bpm</span></td>
-                <td class="num" [class]="patient.latest_vitals['avg_spo2'] | vitalLevel: 'spo2'">{{ patient.latest_vitals['avg_spo2'] | number: '1.1-1' }}<span class="unit">%</span></td>
-                <td class="num" [class]="patient.latest_vitals['avg_temperature'] | vitalLevel: 'temperature'">{{ patient.latest_vitals['avg_temperature'] | number: '1.1-1' }}<span class="unit">°C</span></td>
-                <td class="num" [class]="patient.latest_vitals['avg_bp_sys'] | vitalLevel: 'bp_sys'">{{ patient.latest_vitals['avg_bp_sys'] | number: '1.0-0' }}<span class="unit">mmHg</span></td>
-                <td class="mono">{{ patient.latest_vitals['window_start'] | date: 'dd/MM/yyyy HH:mm' : 'UTC' }}</td>
-              } @else {
-                <td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
-                <td class="mono">Aucune mesure</td>
-              }
+          @for (p of page()?.items ?? []; track p.patient_id) {
+            <tr class="clickable" tabindex="0" (click)="open(p.patient_id)" (keydown.enter)="open(p.patient_id)">
+              <td><a [routerLink]="['/patients', p.patient_id]" (click)="$event.stopPropagation()"><strong>{{ p.patient_id }}</strong></a>
+                <small>{{ p.sex === 'F' ? 'Femme' : p.sex === 'M' ? 'Homme' : '—' }}</small></td>
+              <td>{{ p.ward | label: 'ward' }}</td>
+              <td class="num">{{ p.age }} ans</td>
+              <td class="num">{{ p.alerts_total | number }}</td>
+              <td class="num" [class.text-critical]="p.alerts_critical > 0">{{ p.alerts_critical | number }}</td>
+              <td><span class="status-pill" [class.critical]="p.risk === 'high'" [class.warning]="p.risk === 'moderate'" [class.ok]="p.risk === 'low'">{{ riskLabels[p.risk] }}</span></td>
+              <td class="mono">{{ p.last_alert_ts ? ((p.last_alert_ts | date: 'dd/MM HH:mm' : 'UTC') + ' · ' + ago(p.last_alert_ts)) : 'Aucune' }}</td>
             </tr>
           } @empty {
-            <tr><td class="empty" colspan="8">{{ loading ? 'Chargement…' : 'Aucun patient dans votre périmètre.' }}</td></tr>
+            <tr><td class="empty" colspan="7">{{ loading() ? 'Chargement…' : 'Aucun patient ne correspond.' }}</td></tr>
           }
         </tbody>
       </table>
     </div>
+
+    <nav class="pager" aria-label="Pagination">
+      <button type="button" class="btn btn-ghost" [disabled]="(page()?.page ?? 1) <= 1" (click)="goTo((page()?.page ?? 1) - 1)">‹ Précédente</button>
+      <span>Page {{ page()?.page ?? 1 }} / {{ page()?.pages ?? 1 }}</span>
+      <button type="button" class="btn btn-ghost" [disabled]="(page()?.page ?? 1) >= (page()?.pages ?? 1)" (click)="goTo((page()?.page ?? 1) + 1)">Suivante ›</button>
+    </nav>
+    <p class="hint">Risque élevé : au moins une alerte critique dans les dernières 24 h ; modéré : avertissements seulement ; faible : aucune alerte récente.</p>
   </section>
 </section>

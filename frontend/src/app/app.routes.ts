@@ -29,6 +29,12 @@ export const routes: Routes = [
             .then(m => m.Patients)
       },
       {
+        path: 'patients/:id',
+        loadComponent: () =>
+          import('./features/patients/patient-detail')
+            .then(m => m.PatientDetail)
+      },
+      {
         path: 'alerts',
         loadComponent: () =>
           import('./features/alerts/alerts')
