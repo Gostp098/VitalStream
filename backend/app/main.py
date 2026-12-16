@@ -286,3 +286,10 @@ def dashboard_alerts(user: dict[str, Any] = Depends(current_user), limit: int = 
 def dashboard_vitals(user: dict[str, Any] = Depends(current_user), limit: int = 500):
     docs = vitals.find(scoped_filter(user), {"_id": 0}).sort("window_start", -1).limit(max(1, min(limit, 1000)))
     return list(docs)
+
+
+# Synthèse, alertes paginées, dossier patient et santé du pipeline (calculs côté serveur,
+# périmètre RBAC). Importé en fin de module : insights.py réutilise current_user et scoped_filter.
+from .insights import router as insights_router  # noqa: E402
+
+app.include_router(insights_router)
