@@ -7,6 +7,7 @@ name: vitalstream
 services:
   kafka:
     image: apache/kafka:3.8.0
+    restart: unless-stopped
     container_name: kafka
     ports:
       - "9092:9092"
@@ -57,6 +58,7 @@ services:
 
   mongodb:
     image: mongo:7
+    restart: unless-stopped
     ports:
       - "27017:27017"
     volumes:
@@ -117,6 +119,7 @@ services:
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    restart: unless-stopped
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
@@ -136,6 +139,7 @@ services:
 
   kibana:
     image: docker.elastic.co/kibana/kibana:8.15.0
+    restart: unless-stopped
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
     ports:
@@ -154,6 +158,7 @@ services:
 
   logstash:
     image: docker.elastic.co/logstash/logstash:8.15.0
+    restart: unless-stopped
     environment:
       # Heap mesurée < 300 Mo à 50 patients : 384 Mo laissent de la marge.
       - LS_JAVA_OPTS=-Xms384m -Xmx384m
