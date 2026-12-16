@@ -3,7 +3,11 @@
 // E2E-<horodatage> postérieur au lancement. À lancer juste avant scripts/e2e_pipeline_check.py.
 // Usage : node scripts/ui_alert_latency.mjs <navigateur> [timeout_s]
 // Variables : FRONT (défaut http://localhost:4300), VS_EMAIL, VS_PASSWORD.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+// Sous Windows, kill() ne ferme que le lanceur : les processus enfants du navigateur restent.
+const killTree = p => (process.platform === 'win32'
+  ? spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' })
+  : p.kill());
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -53,6 +57,6 @@ try {
   }
   console.log(JSON.stringify({ visible_dans_angular: found, horodatage_visible: found ? new Date().toISOString() : null }));
 } finally {
-  ws.close(); browser.kill(); await sleep(400);
+  try { ws.send(JSON.stringify({ id: 999999, method: "Browser.close" })); } catch {} await sleep(800); ws.close(); killTree(browser); await sleep(400);
   try { rmSync(profile, { recursive: true, force: true }); } catch { /* ignoré */ }
 }

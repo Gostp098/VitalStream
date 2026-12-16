@@ -4,7 +4,11 @@
 //   node scripts/ui_screenshots.mjs <chrome|msedge.exe> <dossier_sortie>
 // Variables : FRONT (défaut http://localhost:4300), VS_EMAIL, VS_PASSWORD,
 //             PAGES (défaut "dashboard,patients,alerts,monitoring,admin/users").
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+// Sous Windows, kill() ne ferme que le lanceur : les processus enfants du navigateur restent.
+const killTree = p => (process.platform === 'win32'
+  ? spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' })
+  : p.kill());
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -28,7 +32,7 @@ for (let i = 0; i < 50 && !target; i++) {
   try { target = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find(t => t.type === 'page'); }
   catch { await sleep(200); }
 }
-if (!target) { browser.kill(); throw new Error('Navigateur headless injoignable'); }
+if (!target) { killTree(browser); throw new Error('Navigateur headless injoignable'); }
 
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
@@ -90,7 +94,7 @@ try {
   result.errors = errors.slice(0, 10);
   writeFileSync(join(outDir, 'result.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
-  ws.close(); browser.kill();
+  try { ws.send(JSON.stringify({ id: 999999, method: "Browser.close" })); } catch {} await sleep(800); ws.close(); killTree(browser);
   await sleep(500);
   try { rmSync(profile, { recursive: true, force: true }); } catch { /* profil verrouillé : ignoré */ }
 }
