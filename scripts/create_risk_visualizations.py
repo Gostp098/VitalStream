@@ -25,16 +25,24 @@ for title, field, label, size in items:
         r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
         str(obj)
     ))
-    replacements = {old: str(uuid.uuid4()) for old in ids}
+    # Les data views référencés gardent leur identifiant ; tous les autres UUID
+    # (couches, colonnes) sont renouvelés, y compris quand ils servent de clés :
+    # Lens indexe ses couches et colonnes par UUID (sinon visualisation vide).
+    keep = {r["id"] for r in obj["references"]}
+    replacements = {old: str(uuid.uuid4()) for old in ids - keep}
+
+    def rename(text):
+        for old, new in replacements.items():
+            text = text.replace(old, new)
+        return text
 
     def update(value):
         if isinstance(value, dict):
-            return {k: update(v) for k, v in value.items()}
+            return {rename(k): update(v) for k, v in value.items()}
         if isinstance(value, list):
             return [update(v) for v in value]
         if isinstance(value, str):
-            for old, new in replacements.items():
-                value = value.replace(old, new)
+            return rename(value)
         return value
 
     obj = update(obj)
