@@ -5,7 +5,8 @@ import mongomock
 import pytest
 from fastapi.testclient import TestClient
 
-from app import insights, main
+from app import main  # main d'abord : il enregistre le routeur de insights (sinon import circulaire)
+from app import insights  # noqa: E402
 
 PASSWORD = "Strong-test-pass-123!"
 
