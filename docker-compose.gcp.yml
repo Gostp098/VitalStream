@@ -1,9 +1,15 @@
 # =====================================================================
-# VitalStream - surcouche "stabilité 24h" pour la VM GCP
+# VitalStream - surcouche "stabilité 24h" pour la VM GCP (e2-standard-4 : 4 vCPU / 16 Go)
 # A placer A COTE de docker-compose.yml (ne modifie pas l'original).
 # Lancement :
 #   docker compose -f docker-compose.yml -f docker-compose.gcp.yml up -d --build
-# Budget mémoire total ~ 12,5 Go sur 16 Go (e2-standard-4) : il reste de la marge pour l'OS.
+# (avec -f explicites, docker-compose.override.yml - spécifique Windows - n'est PAS chargé)
+#
+# Budget mémoire (plafonds mem_limit des services permanents) :
+#   kafka 1536m + mongodb 1g + elasticsearch 2560m + logstash 1g + kibana 1280m
+#   + spark 3g + backend 384m + frontend 128m + simulator 256m = 11 Gio
+#   (+ kafka-init 256m quelques secondes au démarrage)
+#   => il reste ~4,5 Gio pour l'OS, Docker et le cache disque.
 # =====================================================================
 
 # Bloc commun : redémarrage auto + rotation des logs Docker (max 3 x 10 Mo par conteneur)
@@ -18,12 +24,13 @@ x-stable: &stable
 services:
   kafka:
     <<: *stable
-    mem_limit: 2g
+    mem_limit: 1536m
     environment:
       KAFKA_HEAP_OPTS: "-Xms1g -Xmx1g"
-      KAFKA_LOG_RETENTION_HOURS: "24"          # rétention courte pour la démo
-      KAFKA_LOG_RETENTION_BYTES: "1073741824"  # 1 Go max par partition
-      KAFKA_NUM_PARTITIONS: "3"                # partitions par défaut des NOUVEAUX topics
+      # Garde-fou disque : 1 Go max par partition. (La rétention en durée est fixée
+      # par topic dans config/topics.yaml via kafka-init ; un réglage broker
+      # KAFKA_LOG_RETENTION_HOURS serait ignoré pour ces topics.)
+      KAFKA_LOG_RETENTION_BYTES: "1073741824"
 
   kafka-init:
     # conteneur "one-shot" qui crée les topics puis s'arrête : il NE doit PAS redémarrer en boucle
@@ -36,13 +43,13 @@ services:
 
   mongodb:
     <<: *stable
-    mem_limit: 1536m
+    mem_limit: 1g                              # le cache WiredTiger se cale sur cette limite
 
   elasticsearch:
     <<: *stable
-    mem_limit: 3g
+    mem_limit: 2560m
     environment:
-      ES_JAVA_OPTS: "-Xms1536m -Xmx1536m"     # heap = environ la moitié de mem_limit
+      ES_JAVA_OPTS: "-Xms1280m -Xmx1280m"     # heap = moitié de mem_limit (le reste : cache fichiers Lucene)
     ulimits:
       memlock:
         soft: -1
@@ -53,37 +60,35 @@ services:
 
   logstash:
     <<: *stable
-    mem_limit: 1536m
+    mem_limit: 1g
     environment:
-      LS_JAVA_OPTS: "-Xms768m -Xmx768m"
+      LS_JAVA_OPTS: "-Xms512m -Xmx512m"       # heap mesurée < 300 Mo à 50 patients
 
   kibana:
     <<: *stable
-    mem_limit: 1536m
+    mem_limit: 1280m
     environment:
-      NODE_OPTIONS: "--max-old-space-size=1024"
+      NODE_OPTIONS: "--max-old-space-size=800"
 
   spark:
     <<: *stable
     mem_limit: 3g
-    environment:
-      SPARK_DRIVER_MEMORY: "2g"                # lu par spark-submit (mode local)
-    volumes:
-      # Checkpoints sur volume persistant : Spark reprend là où il s'était arrêté.
-      # ADAPTER le chemin de droite à la valeur "checkpointLocation" de spark-jobs/ (voir guide, étape 6).
-      - spark-checkpoints:/chk/v4_rocksdb_foreachbatch
+    # La VM n'a que 4 vCPU : "cpus: 6" du compose d'origine ferait échouer la création
+    # du conteneur. local[6] dans la commande reste inchangé (6 threads, compatible
+    # avec spark.sql.shuffle.partitions=6 figé dans les checkpoints).
+    cpus: 4
+    # Checkpoints : RIEN à ajouter ici. Le compose d'origine monte déjà le volume
+    # nommé "vitalstream_spark_chks" sur /chk, et streaming_app.py écrit dans
+    # CHECKPOINT_DIR=/chk/v4_rocksdb_foreachbatch/<requête>. C'est déjà persistant.
 
   backend:
     <<: *stable
-    mem_limit: 768m
+    mem_limit: 384m
 
   frontend:
     <<: *stable
-    mem_limit: 256m
+    mem_limit: 128m                            # nginx qui sert le build Angular
 
   simulator:
     <<: *stable
     mem_limit: 256m
-
-volumes:
-  spark-checkpoints:
