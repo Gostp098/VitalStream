@@ -1,0 +1,89 @@
+# =====================================================================
+# VitalStream - surcouche "stabilité 24h" pour la VM GCP
+# A placer A COTE de docker-compose.yml (ne modifie pas l'original).
+# Lancement :
+#   docker compose -f docker-compose.yml -f docker-compose.gcp.yml up -d --build
+# Budget mémoire total ~ 12,5 Go sur 16 Go (e2-standard-4) : il reste de la marge pour l'OS.
+# =====================================================================
+
+# Bloc commun : redémarrage auto + rotation des logs Docker (max 3 x 10 Mo par conteneur)
+x-stable: &stable
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  kafka:
+    <<: *stable
+    mem_limit: 2g
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms1g -Xmx1g"
+      KAFKA_LOG_RETENTION_HOURS: "24"          # rétention courte pour la démo
+      KAFKA_LOG_RETENTION_BYTES: "1073741824"  # 1 Go max par partition
+      KAFKA_NUM_PARTITIONS: "3"                # partitions par défaut des NOUVEAUX topics
+
+  kafka-init:
+    # conteneur "one-shot" qui crée les topics puis s'arrête : il NE doit PAS redémarrer en boucle
+    restart: "no"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mongodb:
+    <<: *stable
+    mem_limit: 1536m
+
+  elasticsearch:
+    <<: *stable
+    mem_limit: 3g
+    environment:
+      ES_JAVA_OPTS: "-Xms1536m -Xmx1536m"     # heap = environ la moitié de mem_limit
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+
+  logstash:
+    <<: *stable
+    mem_limit: 1536m
+    environment:
+      LS_JAVA_OPTS: "-Xms768m -Xmx768m"
+
+  kibana:
+    <<: *stable
+    mem_limit: 1536m
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=1024"
+
+  spark:
+    <<: *stable
+    mem_limit: 3g
+    environment:
+      SPARK_DRIVER_MEMORY: "2g"                # lu par spark-submit (mode local)
+    volumes:
+      # Checkpoints sur volume persistant : Spark reprend là où il s'était arrêté.
+      # ADAPTER le chemin de droite à la valeur "checkpointLocation" de spark-jobs/ (voir guide, étape 6).
+      - spark-checkpoints:/chk/v4_rocksdb_foreachbatch
+
+  backend:
+    <<: *stable
+    mem_limit: 768m
+
+  frontend:
+    <<: *stable
+    mem_limit: 256m
+
+  simulator:
+    <<: *stable
+    mem_limit: 256m
+
+volumes:
+  spark-checkpoints:

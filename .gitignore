@@ -1,24 +1,75 @@
 # Environnement Python
 .venv/
 venv/
+env/
 __pycache__/
 *.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node / Angular (complète frontend/.gitignore)
+node_modules/
+frontend/dist/
+frontend/.angular/
+npm-debug.log*
 
 # Secrets et variables d'environnement
 .env
 .env.*
 !.env.example
 
+# Clés et identifiants (GCP, SSH, TLS) : ne jamais les pousser
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+*-sa-key*.json
+gcp-key*.json
+gha-creds-*.json
+
 # Fichiers générés
 *.log
 *.checkpoint/
 .sparkStaging/
+spark-warehouse/
+metastore_db/
+derby.log
+*.tmp
+*.bak
+*.swp
 
-# IDE et système
+# Données locales des conteneurs (si montées en dossier au lieu de volumes)
+kafka_data/
+mongo_data/
+es_data/
+chk/
+ivy/
+
+# Archives et exports ponctuels
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# IDE, agents et système
 .vscode/
 .idea/
+.claude/
 .DS_Store
 Thumbs.db
+desktop.ini
 
 # Résultats de mesure
 benchmarks/results/
+
+# Documentation, rapports et captures (gardés en local uniquement)
+docs/
